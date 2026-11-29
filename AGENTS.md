@@ -105,7 +105,7 @@ Getting it right:
 - **Defaults.** Look for a value that means "nobody reviewed it before the deadline, so the system decided". Map it to `timeout_approve` or `timeout_reject`; the silent-timeout check looks for these.
 - **Case IDs.** `case_id` is the ID the approved action ran for, such as a ticket or request reference, rather than an auto-increment row ID. Rows with the same `case_id` are added together by the duplicate check.
 - **Timestamps.** StampCheck reads ISO 8601 strings, database datetimes, and epoch seconds or milliseconds. If timestamps have no offset, set `timezone` to the zone the app writes them in; check the app's settings.
-- **Fields in several tables.** If the fields are spread over several tables, or rows are status changes rather than decisions, write a read-only `SELECT` for `--query` (SQLite and Postgres). It can join, filter, and rename columns, for example `SELECT r.ref AS case_id, ...`.
+- **Fields in several tables.** If the fields are spread over several tables, or rows are status changes rather than decisions, write a read-only `SELECT` and pass it with `--query` instead of `--table` (SQLite and Postgres). It can join, filter, and rename columns, for example `SELECT r.ref AS case_id, ...`.
 
 **Show the mapping file to the user.** For each missing field, say in one plain sentence which check won't run. For example: "There's no recommendation field, so only the speed checks run." What a missing field means:
 
@@ -124,10 +124,12 @@ Then continue to step 4. The check is read-only.
 ### 4. Run the check and explain the results
 
 ```bash
-stampcheck check --source path/to/app.db --query "SELECT * FROM approvals" --mapping stampcheck.yaml --out ~/stampcheck-out
+stampcheck check --source path/to/app.db --table approvals --mapping stampcheck.yaml --out ~/stampcheck-out
 ```
 
-- `--source`: a CSV, TSV or JSON lines file, a SQLite file, or a `postgresql://` URL. For SQLite, `--query` defaults to `SELECT * FROM reviews`. For Postgres, `--query` is required.
+- `--source`: a CSV, TSV or JSON lines file, a SQLite file, or a `postgresql://` URL.
+- `--table`: for SQLite and Postgres, the table to read, as a whole. It takes `schema.table` too. If the table doesn't exist, the error lists the tables that do. For SQLite, the default is `reviews`.
+- `--query`: only when you need to filter rows or join tables. It takes your own read-only `SELECT` instead of `--table`. Don't pass both.
 - `--out`: a folder outside the repository. The report names reviewers, so it shouldn't be committed.
 - Exit codes:
     - 0: nothing is RED.
@@ -199,7 +201,7 @@ Alerts are team-level by default, for example "1 of 2 reviewers matches the rubb
 **cron:**
 
 ```
-0 7 * * 1  cd /path/to/project && ~/.stampcheck-venv/bin/stampcheck check --source data/app.db --query "SELECT ..." --mapping stampcheck.yaml --out ~/stampcheck-out --alert "slack:$SLACK_WEBHOOK_URL"
+0 7 * * 1  cd /path/to/project && ~/.stampcheck-venv/bin/stampcheck check --source data/app.db --table approvals --mapping stampcheck.yaml --out ~/stampcheck-out --alert "slack:$SLACK_WEBHOOK_URL"
 ```
 
 cron doesn't load the user's shell profile, so define the webhook variable in the crontab or in a wrapper script.

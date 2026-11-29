@@ -49,9 +49,9 @@ def norm(name: object) -> str:
     return re.sub(r"[^a-z0-9]+", "_", str(name).lower()).strip("_")
 
 
-def load(source: str, cfg: dict, query: str | None = None) -> tuple[list[dict], dict]:
+def load(source: str, cfg: dict, query: str | None = None, table: str | None = None) -> tuple[list[dict], dict]:
     """Return (rows, quality). Rows have the canonical FIELDS; quality says what was read and skipped."""
-    header, raw = read_raw(source, cfg, query)
+    header, raw = read_raw(source, cfg, query, table)
     columns = resolve_columns(header, cfg["columns"])
     try:
         tz = ZoneInfo(cfg["timezone"])
@@ -66,7 +66,8 @@ def load(source: str, cfg: dict, query: str | None = None) -> tuple[list[dict], 
             skipped[why] += 1
         else:
             rows.append(rec)
-    quality = {"source": re.sub(r"//[^@/]*@", "//***@", source), "rows_read": len(raw),
+    label = re.sub(r"//[^@/]*@", "//***@", source) + (f" (table {table})" if table else "")
+    quality = {"source": label, "rows_read": len(raw),
                "rows_used": len(rows), "skipped": dict(skipped), "columns": columns,
                "values": {f: dict(v) for f, v in used.items()},
                "unmapped": {f: dict(c.most_common()) for f, c in unmapped.items()},
@@ -79,17 +80,22 @@ def load(source: str, cfg: dict, query: str | None = None) -> tuple[list[dict], 
     return rows, quality
 
 
-def read_raw(source: str, cfg: dict, query: str | None) -> tuple[list, list[dict]]:
+def read_raw(source: str, cfg: dict, query: str | None, table: str | None = None) -> tuple[list, list[dict]]:
+    if query and table:
+        raise InputError("use --table or --query, not both: --table reads a whole table, "
+                         "--query runs your own SQL (for filtering or joins)")
     if re.match(r"postgres(ql)?://", source):
-        if not query:
-            raise InputError("Postgres sources need --query, e.g. --query 'SELECT * FROM reviews'")
-        return _postgres(source, query)
+        if not (query or table):
+            raise InputError("Postgres sources need --table <name> (or --query with your own SQL)")
+        return _postgres(source, query, table)
     p = Path(source)
     if not p.is_file():
         raise InputError(f"source not found: {source}")
     suffix = p.suffix.lower()
     if suffix in (".db", ".sqlite", ".sqlite3"):
-        return _sqlite(p, query or "SELECT * FROM reviews")
+        return _sqlite(p, query, table or (None if query else "reviews"))
+    if table:
+        raise InputError(f"--table works with SQLite and Postgres sources; {source} is read as a whole file")
     try:
         text = p.read_text(encoding="utf-8-sig")
     except UnicodeDecodeError:
@@ -99,26 +105,50 @@ def read_raw(source: str, cfg: dict, query: str | None) -> tuple[list, list[dict
     return _csv(text, cfg.get("csv_delimiter"), suffix == ".tsv", source)
 
 
-def _sqlite(p: Path, query: str) -> tuple[list, list[dict]]:
+def quote(table: str) -> str:
+    """A table name as a quoted SQL identifier; schema.table works too."""
+    return ".".join('"' + part.replace('"', '""') + '"' for part in table.split("."))
+
+
+def missing_table(table: str, where: str, names: list[str]) -> InputError:
+    found = ", ".join(names[:25]) + (f" and {len(names) - 25} more" if len(names) > 25 else "")
+    return InputError(f"no table named {table!r} in {where}. "
+                      + (f"Tables: {found}. Choose one with --table <name>." if names else "It has no tables."))
+
+
+def _sqlite(p: Path, query: str | None, table: str | None) -> tuple[list, list[dict]]:
     con = sqlite3.connect(p.resolve().as_uri() + "?mode=ro", uri=True)  # read-only
     try:
-        cur = con.execute(query)
+        cur = con.execute(query or f"SELECT * FROM {quote(table)}")
         header = [d[0] for d in cur.description]
         return header, [dict(zip(header, r)) for r in cur.fetchall()]
     except sqlite3.Error as e:
+        if table and str(e).startswith("no such table"):
+            names = [r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type IN ('table', 'view') "
+                                               "AND name NOT LIKE 'sqlite_%' ORDER BY name")]
+            raise missing_table(table, str(p), names) from None
         raise InputError(f"{p}: {e}") from None
     finally:
         con.close()
 
 
-def _postgres(url: str, query: str) -> tuple[list, list[dict]]:
+def _postgres(url: str, query: str | None, table: str | None) -> tuple[list, list[dict]]:
     try:
         import psycopg
     except ImportError:
         raise InputError(f"Postgres needs the optional extra: pip install '{NAME}[postgres]'") from None
     try:
         with psycopg.connect(url) as con, con.cursor() as cur:
-            cur.execute(query)
+            try:
+                cur.execute(query or f"SELECT * FROM {quote(table)}")
+            except psycopg.Error as e:
+                if not table or getattr(e, "sqlstate", None) != "42P01":  # 42P01: undefined_table
+                    raise
+                con.rollback()
+                cur.execute("SELECT table_schema, table_name FROM information_schema.tables "
+                            "WHERE table_schema NOT IN ('pg_catalog', 'information_schema') ORDER BY 1, 2")
+                raise missing_table(table, "the database",
+                                    [n if s == "public" else f"{s}.{n}" for s, n in cur.fetchall()]) from None
             header = [d.name for d in cur.description]
             return header, [dict(zip(header, r)) for r in cur.fetchall()]
     except psycopg.Error as e:

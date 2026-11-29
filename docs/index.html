@@ -100,6 +100,10 @@ footer p { color: var(--muted); }
   </figure>
   <p class="note">Works with the approval logs you already have. Adding an opened_at timestamp makes the timings exact.</p>
   <p>The minimum is who decided, what they decided, when, and what the system recommended. Without the recommendation, only the speed checks run. Which checks can run depends on your data, and the report lists any that couldn't.</p>
+  <p>Then point it at your own data: a file, or a table in SQLite or Postgres.</p>
+  <pre><span class="p">$ </span>stampcheck check --source approvals.csv
+<span class="p">$ </span>stampcheck check --source app.db --table approvals</pre>
+  <p>To filter rows or join tables, use <code>--query</code> with your own SQL instead of <code>--table</code>.</p>
   <p>It is read-only. It never blocks or changes a decision, and nothing leaves your machine except an optional Slack alert.</p>
 
   <h2>Three fingerprints it looks for</h2>

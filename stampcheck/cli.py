@@ -18,11 +18,11 @@ from .sources import InputError, load, pseudonymize
 
 def check(source: str, out: str = ".", config: str | None = None, query: str | None = None,
           alert_to: str | None = None, per_reviewer: bool = False, pseudonym: bool = False,
-          auto_config: bool = True, open_browser: bool = False) -> int:
+          auto_config: bool = True, open_browser: bool = False, table: str | None = None) -> int:
     try:
         url = alert.parse_target(alert_to) if alert_to else None
         cfg = load_config(config, auto=auto_config)
-        rows, quality = load(source, cfg, query)
+        rows, quality = load(source, cfg, query, table)
     except (ConfigError, InputError, ValueError) as e:
         print(f"{NAME}: input error: {e}", file=sys.stderr)
         return 2
@@ -78,9 +78,12 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--out", default=".", help="folder for demo.db, report.html and result.json (default: .)")
     d.add_argument("--no-open", action="store_true", help="don't open the report in a browser (for CI and servers)")
 
-    c = sub.add_parser("check", help="check your own review data")
+    c = sub.add_parser("check", help="check your own review data",
+                       epilog="example: stampcheck check --source app.db --table approvals")
     c.add_argument("--source", required=True, help="CSV/TSV, .jsonl, SQLite .db, or postgresql://... URL")
-    c.add_argument("--query", help="SQL to run (required for Postgres; default for SQLite: SELECT * FROM reviews)")
+    c.add_argument("--table", help="SQLite or Postgres: the table to read, e.g. --table approvals "
+                                   "(SQLite default: reviews)")
+    c.add_argument("--query", help="advanced: your own read-only SQL instead of --table, to filter rows or join tables")
     c.add_argument("--mapping", "--config", dest="config",
                    help=f"YAML or JSON file with thresholds and column/value mapping (default: ./{CONFIG_FILE})")
     c.add_argument("--out", default=".", help="folder for report.html and result.json (default: .)")
@@ -103,7 +106,8 @@ def main(argv: list[str] | None = None) -> int:
               f"reviewers approve or reject them. Written to {db}\n")
         return check(str(db), str(out), auto_config=False, open_browser=not args.no_open)
     if args.cmd == "check":
-        return check(args.source, args.out, args.config, args.query, args.alert, args.per_reviewer, args.pseudonymize)
+        return check(args.source, args.out, args.config, args.query, args.alert, args.per_reviewer, args.pseudonymize,
+                     table=args.table)
     target = Path(args.path)
     if target.exists() and not args.force:
         print(f"{NAME}: {target} already exists; use --force to overwrite", file=sys.stderr)

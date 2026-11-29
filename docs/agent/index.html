@@ -191,7 +191,7 @@ timezone: Europe/Berlin   # applied to timestamps that have no UTC offset
 <li><strong>Defaults.</strong> Look for a value that means "nobody reviewed it before the deadline, so the system decided". Map it to <code>timeout_approve</code> or <code>timeout_reject</code>; the silent-timeout check looks for these.</li>
 <li><strong>Case IDs.</strong> <code>case_id</code> is the ID the approved action ran for, such as a ticket or request reference, rather than an auto-increment row ID. Rows with the same <code>case_id</code> are added together by the duplicate check.</li>
 <li><strong>Timestamps.</strong> StampCheck reads ISO 8601 strings, database datetimes, and epoch seconds or milliseconds. If timestamps have no offset, set <code>timezone</code> to the zone the app writes them in; check the app's settings.</li>
-<li><strong>Fields in several tables.</strong> If the fields are spread over several tables, or rows are status changes rather than decisions, write a read-only <code>SELECT</code> for <code>--query</code> (SQLite and Postgres). It can join, filter, and rename columns, for example <code>SELECT r.ref AS case_id, ...</code>.</li>
+<li><strong>Fields in several tables.</strong> If the fields are spread over several tables, or rows are status changes rather than decisions, write a read-only <code>SELECT</code> and pass it with <code>--query</code> instead of <code>--table</code> (SQLite and Postgres). It can join, filter, and rename columns, for example <code>SELECT r.ref AS case_id, ...</code>.</li>
 </ul>
 <p><strong>Show the mapping file to the user.</strong> For each missing field, say in one plain sentence which check won't run. For example: "There's no recommendation field, so only the speed checks run." What a missing field means:</p>
 <div class="scroll"><table>
@@ -234,10 +234,12 @@ timezone: Europe/Berlin   # applied to timestamps that have no UTC offset
 </table></div>
 <p>Then continue to step 4. The check is read-only.</p>
 <h3>4. Run the check and explain the results</h3>
-<pre><code class="language-bash">stampcheck check --source path/to/app.db --query &quot;SELECT * FROM approvals&quot; --mapping stampcheck.yaml --out ~/stampcheck-out
+<pre><code class="language-bash">stampcheck check --source path/to/app.db --table approvals --mapping stampcheck.yaml --out ~/stampcheck-out
 </code></pre>
 <ul>
-<li><code>--source</code>: a CSV, TSV or JSON lines file, a SQLite file, or a <code>postgresql://</code> URL. For SQLite, <code>--query</code> defaults to <code>SELECT * FROM reviews</code>. For Postgres, <code>--query</code> is required.</li>
+<li><code>--source</code>: a CSV, TSV or JSON lines file, a SQLite file, or a <code>postgresql://</code> URL.</li>
+<li><code>--table</code>: for SQLite and Postgres, the table to read, as a whole. It takes <code>schema.table</code> too. If the table doesn't exist, the error lists the tables that do. For SQLite, the default is <code>reviews</code>.</li>
+<li><code>--query</code>: only when you need to filter rows or join tables. It takes your own read-only <code>SELECT</code> instead of <code>--table</code>. Don't pass both.</li>
 <li><code>--out</code>: a folder outside the repository. The report names reviewers, so it shouldn't be committed.</li>
 <li>Exit codes:<ul>
 <li>0: nothing is RED.</li>
@@ -300,7 +302,7 @@ stampcheck.record_review(
 <p><code>--alert "slack:$SLACK_WEBHOOK_URL"</code> posts to Slack only when something is RED or newly drifting. "Newly" means compared with the previous <code>result.json</code> in the <code>--out</code> folder, so keep that folder between runs.</p>
 <p>Alerts are team-level by default, for example "1 of 2 reviewers matches the rubber-stamp pattern". Keep that default. Add <code>--per-reviewer</code> only if the user asks, and tell them that in some countries, monitoring individual employees needs agreement first. In Germany, for example, the works council has to agree.</p>
 <p><strong>cron:</strong></p>
-<pre><code>0 7 * * 1  cd /path/to/project &amp;&amp; ~/.stampcheck-venv/bin/stampcheck check --source data/app.db --query &quot;SELECT ...&quot; --mapping stampcheck.yaml --out ~/stampcheck-out --alert &quot;slack:$SLACK_WEBHOOK_URL&quot;
+<pre><code>0 7 * * 1  cd /path/to/project &amp;&amp; ~/.stampcheck-venv/bin/stampcheck check --source data/app.db --table approvals --mapping stampcheck.yaml --out ~/stampcheck-out --alert &quot;slack:$SLACK_WEBHOOK_URL&quot;
 </code></pre>
 <p>cron doesn't load the user's shell profile, so define the webhook variable in the crontab or in a wrapper script.</p>
 <p><strong>GitHub Actions</strong>, for a database that GitHub's runners can reach: start from <a href="https://github.com/noahberry01123/stampcheck/blob/main/examples/github-actions/stampcheck.yml">https://github.com/noahberry01123/stampcheck/blob/main/examples/github-actions/stampcheck.yml</a>. It runs weekly and takes a read-only database URL and the Slack webhook from repository secrets. It also caches the previous <code>result.json</code>.</p>

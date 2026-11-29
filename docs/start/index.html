@@ -117,7 +117,7 @@ footer { margin-top: 36px; padding-top: 16px; border-top: 1px solid var(--border
 <body>
 <div class="wrap">
   <div class="top">
-    <a class="brand" href="/">StampCheck</a>
+    <a class="brand" href="https://stampcheck.io/">StampCheck</a>
     <button class="theme" id="theme" type="button" aria-pressed="false">Dark mode</button>
   </div>
 
@@ -172,7 +172,9 @@ footer { margin-top: 36px; padding-top: 16px; border-top: 1px solid var(--border
         <h2>Point it at your data</h2>
         <p>One row per case: an ID, who, what, when, and what the system recommended.</p>
         <div class="cmd"><pre><span class="p">$ </span>stampcheck check --source your_approvals.csv</pre></div>
-        <p class="more">It prints where the report is saved and how to open it.</p>
+        <p class="more">In SQLite or Postgres, name the table:</p>
+        <div class="cmd"><pre><span class="p">$ </span>stampcheck check --source app.db --table approvals</pre></div>
+        <p class="more">To filter rows or join tables, use <code>--query</code> instead. It prints where the report is saved and how to open it.</p>
       </div>
       <div class="art">
         <svg viewBox="0 0 424 170" role="img" aria-label="A table with the five columns case_id, reviewer, decision, decided_at and recommended" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="max-width:440px">

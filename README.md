@@ -156,9 +156,17 @@ You don't need `record_review` to start. Point the check at what you already hav
 ```bash
 stampcheck check --source reviews.csv                        # CSV or TSV, delimiter detected
 stampcheck check --source reviews.jsonl                      # JSON lines
-stampcheck check --source app.db --query "SELECT * FROM approvals"   # SQLite
+stampcheck check --source app.db --table approvals           # SQLite: reads the whole table
 pip install "stampcheck[postgres]"
-stampcheck check --source "postgresql://readonly@db/app" --query "SELECT * FROM refund_reviews"
+stampcheck check --source "postgresql://readonly@db/app" --table refund_reviews
+```
+
+`--table` reads a whole table, with no SQL to write. It takes `schema.table` too, and if the table doesn't exist the error lists the tables that do. Without `--table`, a SQLite file is read from its `reviews` table, which is where `record_review` writes.
+
+Need to filter rows or join tables? Use `--query` with your own read-only SQL instead of `--table`:
+
+```bash
+stampcheck check --source app.db --query "SELECT * FROM approvals WHERE decided_at >= '2026-09-01'"
 ```
 
 The check needs one row per reviewed case. The minimum is who decided, what they decided, when, and what the system recommended. Without the recommendation, only the speed checks run. Which checks can run depends on your data, and the output lists any that couldn't.
@@ -249,7 +257,7 @@ Exit codes: `0` nothing is RED, `1` something is RED, `2` input error. That make
 To get a Slack message only when something is RED or newly drifting:
 
 ```bash
-stampcheck check --source "$DB_URL" --query "SELECT * FROM refund_reviews" --alert "slack:$SLACK_WEBHOOK_URL"
+stampcheck check --source "$DB_URL" --table refund_reviews --alert "slack:$SLACK_WEBHOOK_URL"
 ```
 
 "Newly" is judged against the previous `result.json` in the output folder. A ready-to-copy weekly GitHub Actions workflow is in [examples/github-actions/stampcheck.yml](https://github.com/noahberry01123/stampcheck/blob/main/examples/github-actions/stampcheck.yml).
