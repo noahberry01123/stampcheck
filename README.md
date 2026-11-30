@@ -224,7 +224,7 @@ Each check gives a verdict (GREEN, AMBER, RED, or GREY for "not enough data") an
 
 | Check | RED / AMBER when | What it usually means |
 |---|---|---|
-| Rubber-stamping | RED: at least 30 decided cases, the 95% upper bound on the disagreement rate is under 5%, **and** the median time per case is under 30 s. AMBER: only one of the two | Reviewers click through. The step filters nothing |
+| Rubber-stamping | RED: with 95% confidence, the disagreement rate is under 5% **and** the median time per case is under 30 s. AMBER: only one of the two | Reviewers click through. The step filters nothing |
 | Drift | RED: the last 2 weeks are in the rubber-stamp zone and the 4 weeks before were not. AMBER: time per case fell by half or more, or disagreement fell clearly | A careful reviewer or team is sliding toward rubber-stamping |
 | Silent timeout approvals | RED: any case nobody reviewed before the deadline that still ended in approval | A timeout default that fails open |
 | Duplicate execution | RED: one approval used for more than one action | A retry or idempotency bug |
@@ -232,6 +232,27 @@ Each check gives a verdict (GREEN, AMBER, RED, or GREY for "not enough data") an
 | Queue overload | AMBER: more than 200 decided cases per reviewer per working day | Shown as the likely cause next to a rubber-stamp finding |
 
 Disagreement means the human did something other than what the system recommended (escalating counts). The upper bound is the Wilson 95% interval: with few cases, a 0% rate is weak evidence, so the check asks how high the true rate could plausibly be.
+
+### Why these numbers
+
+Each warning sign has to be shown with 95% confidence, using the same Wilson interval:
+
+- **Agrees with almost everything:** the 95% upper bound on the disagreement rate is under 5%.
+- **Fast:** more than half of the cases took under 30 s, which puts the median under 30 s. That is 95% sure when the lower bound on the share of fast cases is over 50%.
+
+So how many cases a verdict needs follows from the data, not from a fixed rule:
+
+| To show | It takes, for example |
+|---|---|
+| Agrees with almost everything | 0 disagreements in 73 cases, 1 in 110, or 2 in 142 |
+| Fast | 6 of 6 cases under 30 s, 21 of 30, 45 of 73, or 60 of 100 |
+
+A RED for rubber-stamping therefore needs at least 73 decided cases. With fewer cases, a reviewer can still get AMBER if one sign is clear. A time estimate without `opened_at` can only overstate the real time, so it can show that someone is fast but never that they are slow.
+
+The other numbers are choices, not statistics, and all of them can be changed with `stampcheck init`:
+
+- **`min_cases: 30`:** below this many decided cases there is no verdict at all (GREY). 30 is an arbitrary floor. The 95% tests above do the real work, so changing it makes little difference except for very small reviewers.
+- **5% and 30 s** define what you count as rubber-stamping. They are policy defaults; pick the values that fit your process.
 
 ### Timing with and without opened_at
 

@@ -7,7 +7,7 @@ from pathlib import Path
 
 NAME = "stampcheck"  # the command and package name (also rename the package folder and pyproject.toml)
 BRAND = "StampCheck"  # the product name wherever it appears in prose
-VERSION = "0.1.4"
+VERSION = "0.1.5"
 CONFIG_FILE = f"{NAME}.yaml"
 DB_FILE = f"{NAME}.db"
 ENV_PATH = f"{NAME.upper()}_PATH"
@@ -166,9 +166,9 @@ INIT_TEMPLATE = """\
 
 # Thresholds. All of them are printed in every report.
 thresholds:
-  min_cases: 30                 # decided cases needed before a reviewer or step is judged
-  max_disagreement_upper: 0.05  # sign 1: 95% upper bound on the disagreement rate is below this
-  max_median_seconds: 30        # sign 2: median time per case is below this
+  min_cases: 30                 # an arbitrary floor: fewer decided cases than this get no verdict (GREY)
+  max_disagreement_upper: 0.05  # sign 1 (a policy choice): 95% upper bound on the disagreement rate is below this
+  max_median_seconds: 30        # sign 2 (a policy choice): 95% sure more than half the cases took less than this
   max_gap_seconds: 1800         # without opened_at: gaps between a reviewer's decisions longer than this are breaks
   drift_recent_days: 14         # drift compares the most recent N days...
   drift_baseline_days: 28       # ...with the N days before that

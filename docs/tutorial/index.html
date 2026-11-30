@@ -113,7 +113,7 @@ footer { margin-top: 36px; padding-top: 16px; border-top: 1px solid var(--border
   </nav>
 
   <h1>Try StampCheck yourself</h1>
-  <p class="lead">A hands-on tour. It takes about 20 minutes, and every command was tested on StampCheck 0.1.4 from PyPI. You'll run the demo, read the report, change the data to see what StampCheck does with less information, and then review fake refunds yourself and let StampCheck judge you.</p>
+  <p class="lead">A hands-on tour. It takes about 20 minutes, and every command was tested on StampCheck 0.1.5 from PyPI. You'll run the demo, read the report, change the data to see what StampCheck does with less information, and then review fake refunds yourself and let StampCheck judge you.</p>
   <p>Everything happens in a throwaway folder, so nothing touches your own projects.</p>
 
   <div class="os" role="group" aria-label="Show commands for">
@@ -139,7 +139,7 @@ py -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install stampcheck
 curl.exe -O https://raw.githubusercontent.com/noahberry01123/stampcheck/main/examples/play_reviewer.py</pre></div>
-    <p class="result">Check that it worked: <code>stampcheck --version</code> should print <code>stampcheck 0.1.4</code>.</p>
+    <p class="result">Check that it worked: <code>stampcheck --version</code> should print <code>stampcheck 0.1.5</code>.</p>
     <p>If you open a new terminal window later, start with:</p>
     <div class="cmd unix"><pre>cd ~/stampcheck-playground &amp;&amp; source .venv/bin/activate</pre></div>
     <div class="cmd win"><pre>cd ~\stampcheck-playground; .venv\Scripts\Activate.ps1</pre></div>
@@ -273,7 +273,7 @@ stampcheck check --source no_recommendation.csv --out results-no-rec</pre></div>
     <p class="result">fast2 gets AMBER, not RED: "It agreed with the system on 40 of 40 decided cases, but that is too few cases to rule out a disagreement rate up to 8.8%."</p>
     <details>
       <summary>Why?</summary>
-      <p>With fewer cases, even perfect agreement can't be <i>proven</i>. The rule needs the 95% upper bound on the disagreement rate to be under 5%, and with 0 disagreements that takes about 75 cases.</p>
+      <p>With fewer cases, even perfect agreement can't be <i>proven</i>. The rule needs the 95% upper bound on the disagreement rate to be under 5%, and with 0 disagreements that takes 73 cases. Speed needs the same 95% evidence: with 30 cases, at least 21 must take under 30 seconds. Below 30 decided cases there is no verdict at all (GREY); that minimum is an arbitrary default you can change.</p>
     </details>
     <p style="margin-top:12px">To start over, run <code>rm my_reviews.db</code>.</p>
   </section>
@@ -288,7 +288,7 @@ stampcheck check --source no_recommendation.csv --out results-no-rec</pre></div>
       <tr><td><span class="pill green">GREEN</span></td><td>Looks engaged.</td></tr>
       <tr><td><span class="pill grey">GREY</span></td><td>Not enough data. That's never a pass.</td></tr>
       <tr><td>Disagreement</td><td>How often the human did something other than what the AI recommended (escalating counts).</td></tr>
-      <tr><td>Upper bound</td><td>How high the real disagreement rate could plausibly be, given how few cases there are. Small samples get the benefit of the doubt.</td></tr>
+      <tr><td>Upper bound</td><td>How high the real disagreement rate could plausibly be, given how few cases there are. Small samples get the benefit of the doubt. Speed is tested the same way: more than half the cases must be under 30 s, with 95% confidence.</td></tr>
       <tr><td>Median time per case</td><td>Half the decisions were faster than this.</td></tr>
       <tr><td>Drift</td><td>The last 2 weeks compared with the 4 weeks before.</td></tr>
       <tr><td>Timing source</td><td><code>opened_at</code> is exact. The other two sources are upper bounds, which can prove someone was fast but never prove they were careful.</td></tr>

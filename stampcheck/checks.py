@@ -24,6 +24,11 @@ def wilson_upper(k: int, n: int, z: float = Z) -> float:
     return min(1.0, (centre + margin) / (1 + z * z / n))
 
 
+def wilson_lower(k: int, n: int, z: float = Z) -> float:
+    """Lower end of the Wilson score interval (the interval is symmetric under swapping events and non-events)."""
+    return 1.0 - wilson_upper(n - k, n, z)
+
+
 def fmt_s(s: float | None) -> str:
     if s is None:
         return "n/a"
@@ -78,21 +83,25 @@ def stats(rows: list[dict], th: dict, source: str | None = None) -> dict:
     sample = times[source] if source else []
     return {"n": n, "disagree": k, "rate": k / len(known) if known else None,
             "upper": wilson_upper(k, len(known)) if known else None,
-            "median_s": median(sample) if sample else None, "timed": len(sample), "source": source}
+            "median_s": median(sample) if sample else None, "timed": len(sample),
+            "under": sum(t < th["max_median_seconds"] for t in sample), "source": source}
 
 
 def signs(s: dict, th: dict) -> tuple[bool | None, bool | None] | None:
     """(agrees almost always, decides fast). Each is None when the data can't tell; None overall if too few cases.
+    Both signs need 95% evidence from the same Wilson interval: on the disagreement rate, and on the share of
+    cases decided under the time threshold (more than half under it means the median is under it).
     An upper-bound timing under the threshold is reliable evidence of speed; above it, it proves nothing."""
     if s["n"] < th["min_cases"]:
         return None
     agree = None if s["upper"] is None else s["upper"] < th["max_disagreement_upper"]
-    m = s["median_s"]
-    if m is None:
+    if not s["timed"]:
         return agree, None
-    if m < th["max_median_seconds"]:
+    if wilson_lower(s["under"], s["timed"]) > 0.5:
         return agree, True
-    return agree, False if s["source"] == "opened_at" else None
+    if s["source"] == "opened_at" and wilson_upper(s["under"], s["timed"]) < 0.5:
+        return agree, False
+    return agree, None
 
 
 def finding(check: str, verdict: str, message: str, **data) -> dict:

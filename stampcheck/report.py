@@ -34,10 +34,13 @@ def reason(item: dict) -> str:
 
 def thresholds_text(th: dict) -> list[str]:
     return [
-        f"Rubber-stamping needs at least {th['min_cases']:g} decided cases, a 95% upper bound on the disagreement "
-        f"rate below {th['max_disagreement_upper']:.0%}, and a median time per case below "
-        f"{th['max_median_seconds']:g} s. Without opened_at, gaps over {th['max_gap_seconds'] / 60:g} minutes between "
-        "a reviewer's decisions count as breaks.",
+        f"Rubber-stamping needs both warning signs, each shown with 95% confidence (a Wilson interval): a "
+        f"disagreement rate below {th['max_disagreement_upper']:.0%}, and more than half of the cases decided in under "
+        f"{th['max_median_seconds']:g} s, which puts the median under it (for example 21 of 30 cases). Fewer than "
+        f"{th['min_cases']:g} decided cases get no verdict (GREY). That minimum is an arbitrary default, and "
+        f"{th['max_disagreement_upper']:.0%} and {th['max_median_seconds']:g} s are policy choices: all three can be "
+        f"changed in the config. Without opened_at, gaps over {th['max_gap_seconds'] / 60:g} minutes between a "
+        "reviewer's decisions count as breaks.",
         f"Drift compares the last {th['drift_recent_days']:g} days with the {th['drift_baseline_days']:g} days "
         f"before. A trend is time per case falling by {th['drift_change']:.0%} or more, or disagreement falling "
         f"significantly. It is RED once the recent period is in the rubber-stamp zone.",
@@ -244,8 +247,8 @@ def html(result: dict) -> str:
     parts.append(f"<h2>Time per case vs disagreement</h2><div class='card'>"
                  f"{scatter(points, th) if points else '<p>Not enough timing and recommendation data to plot.</p>'}"
                  f"<p class='note'>One dot per {kind}. The shaded corner is where the rubber-stamp zone starts: "
-                 f"under {th['max_median_seconds']:g} s per case and almost never disagreeing (the exact test uses "
-                 f"the upper bound, so it depends on the number of cases). Hollow dots use estimated timings, "
+                 f"under {th['max_median_seconds']:g} s per case and almost never disagreeing (the exact tests use "
+                 f"95% bounds, so they depend on the number of cases). Hollow dots use estimated timings, "
                  "which are upper bounds."
                  + (f" Not shown (no timing or recommendation): {e(', '.join(left_out))}." if left_out else "")
                  + "</p></div>")
