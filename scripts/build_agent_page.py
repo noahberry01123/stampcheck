@@ -69,6 +69,8 @@ td { color: var(--ink2); }
 footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--border); font-size: 14px; color: var(--muted); }
 footer a { margin-right: 16px; }
 </style>
+<script data-goatcounter="https://noahberry01123.goatcounter.com/count"
+        async src="//gc.zgo.at/count.js"></script>
 </head>
 <body>
 <main>
