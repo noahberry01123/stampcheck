@@ -218,6 +218,8 @@ Values are never guessed. Common spellings (`approved`, `Rejected`, `denied`, `E
 
 The mapping file is YAML or JSON. PyYAML is optional (`pip install "stampcheck[yaml]"`); without it a built-in reader handles the simple format above.
 
+Ran it on your data? [Share what it found →](https://github.com/noahberry01123/stampcheck/discussions/2)
+
 ## The checks
 
 Each check gives a verdict (GREEN, AMBER, RED, or GREY for "not enough data") and one sentence explaining why. GREY never means pass.
