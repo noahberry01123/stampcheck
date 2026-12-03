@@ -1,4 +1,5 @@
-"""Command line: `stampcheck demo`, `stampcheck check`, `stampcheck init`. Exit 0 = no RED, 1 = RED, 2 = input error."""
+"""Command line: `stampcheck demo`, `stampcheck check`, `stampcheck share`, `stampcheck init`.
+Exit 0 = no RED, 1 = RED, 2 = input error."""
 from __future__ import annotations
 
 import argparse
@@ -27,7 +28,7 @@ def check(source: str, out: str = ".", config: str | None = None, query: str | N
         print(f"{NAME}: input error: {e}", file=sys.stderr)
         return 2
     if pseudonym:
-        pseudonymize(rows, cfg["pseudonymize_salt"])
+        pseudonymize(rows)
     quality["config"] = cfg["path"]
     result = run_all(rows, cfg["thresholds"], quality)
 
@@ -89,7 +90,12 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--out", default=".", help="folder for report.html and result.json (default: .)")
     c.add_argument("--alert", help="slack:<webhook-url>; posts only when something is RED or newly drifting")
     c.add_argument("--per-reviewer", action="store_true", help="name individual reviewers in alerts")
-    c.add_argument("--pseudonymize", action="store_true", help="replace reviewer IDs with salted hashes")
+    c.add_argument("--pseudonymize", action="store_true",
+                   help="replace reviewer IDs with reviewer-1, reviewer-2, ... in every output")
+
+    s = sub.add_parser("share", help="print a summary of the last check that is safe to post publicly")
+    s.add_argument("result", nargs="?", default="result.json",
+                   help="result.json from a check, or the folder it is in (default: ./result.json)")
 
     i = sub.add_parser("init", help=f"write a commented example config ({CONFIG_FILE})")
     i.add_argument("--path", default=CONFIG_FILE)
@@ -108,6 +114,17 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "check":
         return check(args.source, args.out, args.config, args.query, args.alert, args.per_reviewer, args.pseudonymize,
                      table=args.table)
+    if args.cmd == "share":
+        path = Path(args.result)
+        path = path / "result.json" if path.is_dir() else path
+        try:
+            result = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            print(f"{NAME}: can't read {path}. Run `{NAME} check` first, or pass the path to its result.json",
+                  file=sys.stderr)
+            return 2
+        print(report.share(result))
+        return 0
     target = Path(args.path)
     if target.exists() and not args.force:
         print(f"{NAME}: {target} already exists; use --force to overwrite", file=sys.stderr)

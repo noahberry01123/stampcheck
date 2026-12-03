@@ -104,6 +104,27 @@ def terminal(result: dict, report_dir: Path, color: bool | None = None) -> str:
     return "\n".join(lines)
 
 
+def share(result: dict) -> str:
+    """A summary that is safe to post publicly: verdicts per approval step, the timing source and data-quality
+    notes. Finding messages are left out because they can name reviewers and contain case IDs and timestamps."""
+    q = result["quality"]
+    lines = [f"{BRAND} {result['version']} results", "", "Approval steps"]
+    for step, item in by_severity(result["steps"]):
+        checks: dict = {}
+        for f in item["findings"]:
+            checks.setdefault(f["verdict"], []).append(f["check"].replace("_", " "))
+        counts = ", ".join(f"{len(cs)} {v} ({', '.join(cs)})"
+                           for v, cs in sorted(checks.items(), key=lambda kv: -RANK[kv[0]]))
+        lines.append(f"  {step}: {counts}")
+    sources = sorted({SHORT[s["stats"]["source"]] for s in result["steps"].values() if s["stats"]["source"]})
+    lines += ["", f"Timing source: {', '.join(sources) or 'none (no usable timestamps)'}", "", "Data quality",
+              f"  {q.get('rows_read', '?')} rows read, {q.get('rows_used', '?')} used."]
+    lines += [f"  Skipped {n} row{'s' if n != 1 else ''}: {why}" for why, n in q.get("skipped", {}).items()]
+    lines += [f"  Note: {n} x {why}" for why, n in q.get("notes", {}).items()]
+    lines += [f"  Not possible: {msg}" for msg in result["not_possible"]]
+    return "\n".join(lines + ["", "Safe to share: no reviewer names, case IDs or raw data included."])
+
+
 def write_json(result: dict, path: Path) -> None:
     path.write_text(json.dumps(result, indent=2, default=str), encoding="utf-8")
 

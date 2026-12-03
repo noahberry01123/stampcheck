@@ -218,7 +218,7 @@ Values are never guessed. Common spellings (`approved`, `Rejected`, `denied`, `E
 
 The mapping file is YAML or JSON. PyYAML is optional (`pip install "stampcheck[yaml]"`); without it a built-in reader handles the simple format above.
 
-Ran it on your data? [Share what it found →](https://github.com/noahberry01123/stampcheck/discussions/2)
+Ran it on your data? Share what it found (without names or case IDs) → [Discussion #2](https://github.com/noahberry01123/stampcheck/discussions/2). Tip: `stampcheck share` prints a safe summary.
 
 ## The checks
 
@@ -287,7 +287,9 @@ stampcheck check --source "$DB_URL" --table refund_reviews --alert "slack:$SLACK
 
 ## Reviewers are people
 
-Alerts are team-level and step-level by default: they say "1 of 2 reviewers matches the rubber-stamp pattern", not who. Add `--per-reviewer` to name reviewers in alerts, and `--pseudonymize` to replace reviewer IDs with salted hashes everywhere (set `pseudonymize_salt` in the config so hashes stay stable between runs). The terminal output and the local report show reviewer IDs, because you already have that data.
+Alerts are team-level and step-level by default: they say "1 of 2 reviewers matches the rubber-stamp pattern", not who. Add `--per-reviewer` to name reviewers in alerts, and `--pseudonymize` to replace reviewer IDs with `reviewer-1`, `reviewer-2`, ... everywhere: the terminal output, `report.html`, `result.json` and alerts. Codes are numbered by each reviewer's first decision, so the same person has the same code throughout a run and a code can't be traced back to a name. The numbering can change between runs if the data starts at a different date. Without `--pseudonymize`, the terminal output and the local report show reviewer IDs, because you already have that data.
+
+To post results publicly, run `stampcheck share` after a check. It reads `result.json` (pass its path or folder if it isn't in the current folder) and prints the verdict counts per approval step, the timing source and data-quality notes. It leaves out reviewer names and codes, case IDs, timestamps and raw data.
 
 A rubber-stamp pattern usually points to a system problem: queues that are too long, a model that is right so often that checking feels pointless, or a timeout default that fails open. Patterns in review data are evidence to look into, not proof that anyone did anything wrong.
 

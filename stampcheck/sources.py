@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import csv
-import hashlib
 import io
 import json
 import re
@@ -285,8 +284,10 @@ def parse_ts(v: object, tz) -> tuple[datetime | None, bool]:
     return dt.astimezone(timezone.utc), False
 
 
-def pseudonymize(rows: list[dict], salt: str) -> None:
-    """Replace reviewer IDs with a salted hash, stable across runs that use the same salt."""
-    for r in rows:
+def pseudonymize(rows: list[dict]) -> None:
+    """Replace reviewer IDs with reviewer-1, reviewer-2, ... numbered by first decision, so a code can't be
+    traced back to a name (a hash of a name can, by hashing guesses). Same person, same code within a run."""
+    codes: dict[str, str] = {}
+    for r in sorted(rows, key=lambda r: r["decided_at"]):
         if r["reviewer"]:
-            r["reviewer"] = "r-" + hashlib.sha256(f"{salt}:{r['reviewer']}".encode()).hexdigest()[:8]
+            r["reviewer"] = codes.setdefault(r["reviewer"], f"reviewer-{len(codes) + 1}")

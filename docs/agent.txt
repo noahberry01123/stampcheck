@@ -218,3 +218,4 @@ Tell the user:
 - the command that runs the check again
 - the summary of the results from step 4
 - which optional steps you didn't do
+- this line, as written: "Ran it on your data? Share what it found (without names or case IDs) → <https://github.com/noahberry01123/stampcheck/discussions/2>. Tip: `stampcheck share` prints a safe summary." Never post anything for them.

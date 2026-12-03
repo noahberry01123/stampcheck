@@ -2,12 +2,11 @@
 from __future__ import annotations
 
 import json
-import secrets
 from pathlib import Path
 
 NAME = "stampcheck"  # the command and package name (also rename the package folder and pyproject.toml)
 BRAND = "StampCheck"  # the product name wherever it appears in prose
-VERSION = "0.1.5"
+VERSION = "0.1.6"
 CONFIG_FILE = f"{NAME}.yaml"
 DB_FILE = f"{NAME}.db"
 ENV_PATH = f"{NAME.upper()}_PATH"
@@ -30,7 +29,8 @@ THRESHOLDS: dict[str, float] = {
     "logging_min_second_value": 5,
     "queue_max_per_day": 200,
 }
-KEYS = {"thresholds", "columns", "values", "timezone", "csv_delimiter", "pseudonymize_salt"}
+KEYS = {"thresholds", "columns", "values", "timezone", "csv_delimiter",
+        "pseudonymize_salt"}  # no longer used; still accepted so configs from 0.1.5 and earlier load
 
 
 class ConfigError(Exception):
@@ -40,7 +40,7 @@ class ConfigError(Exception):
 def load_config(path: str | None = None, auto: bool = True) -> dict:
     """Defaults merged with `path`, or with ./stampcheck.yaml if it exists and `auto` is set."""
     cfg: dict = {"thresholds": dict(THRESHOLDS), "columns": {}, "values": {}, "timezone": "UTC",
-                 "csv_delimiter": None, "pseudonymize_salt": NAME, "path": None}
+                 "csv_delimiter": None, "path": None}
     if path is None:
         if not (auto and Path(CONFIG_FILE).is_file()):
             return cfg
@@ -70,7 +70,7 @@ def load_config(path: str | None = None, auto: bool = True) -> dict:
             if str(canon).strip().lower() not in allowed[f]:
                 raise ConfigError(f"{p}: {f} value {raw!r} maps to {canon!r}; must be one of {', '.join(allowed[f])}")
             cfg["values"][f][str(raw).strip().lower()] = str(canon).strip().lower()
-    for k in ("timezone", "csv_delimiter", "pseudonymize_salt"):
+    for k in ("timezone", "csv_delimiter"):
         if data.get(k) not in (None, {}):
             cfg[k] = str(data[k])
     cfg["path"] = str(p)
@@ -206,9 +206,8 @@ values:
 
 timezone: UTC                  # applied to timestamps that have no offset
 csv_delimiter: null            # detected automatically; set ";" or "tab" to force it
-pseudonymize_salt: "{salt}"    # used by --pseudonymize; keep it stable so hashes match across runs
 """
 
 
 def init_text() -> str:
-    return INIT_TEMPLATE.format(name=NAME, config=CONFIG_FILE, salt=secrets.token_hex(8))
+    return INIT_TEMPLATE.format(name=NAME, config=CONFIG_FILE)
