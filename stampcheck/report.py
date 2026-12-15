@@ -89,8 +89,10 @@ def terminal(result: dict, report_dir: Path, color: bool | None = None) -> str:
     lines += mapping_lines(q) + [""] if q else []
     lines += [f"Skipped {n} row{'s' if n != 1 else ''}: {why}" for why, n in q.get("skipped", {}).items()]
     lines += [f"Note: {n} x {why}" for why, n in q.get("notes", {}).items()]
+    lines += [f"Note: {a}" for a in q.get("assumptions", [])]
     lines += [f"Not possible: {msg}" for msg in result["not_possible"]]
-    lines += [""] if (skipped or q.get("notes") or result["not_possible"]) else []
+    lines += [f"Most useful column to add next: {result['next_column']}."] if result.get("next_column") else []
+    lines += [""] if (skipped or q.get("notes") or q.get("assumptions") or result["not_possible"]) else []
     lines += block("Approval steps", result["steps"])
     if result["reviewers"]:
         lines += block("Reviewers", result["reviewers"])
@@ -121,7 +123,9 @@ def share(result: dict) -> str:
               f"  {q.get('rows_read', '?')} rows read, {q.get('rows_used', '?')} used."]
     lines += [f"  Skipped {n} row{'s' if n != 1 else ''}: {why}" for why, n in q.get("skipped", {}).items()]
     lines += [f"  Note: {n} x {why}" for why, n in q.get("notes", {}).items()]
+    lines += [f"  Note: {a}" for a in q.get("assumptions", [])]
     lines += [f"  Not possible: {msg}" for msg in result["not_possible"]]
+    lines += [f"  Most useful column to add next: {result['next_column']}."] if result.get("next_column") else []
     return "\n".join(lines + ["", "Safe to share: no reviewer names, case IDs or raw data included."])
 
 
@@ -302,8 +306,10 @@ def html(result: dict) -> str:
     dq = [f"Rows read: {q.get('rows_read', '?')}. Rows used: {q.get('rows_used', '?')}."]
     dq += [f"Skipped {n} row{'s' if n != 1 else ''}: {why}." for why, n in q.get("skipped", {}).items()]
     dq += [f"{n} x {why}." for why, n in q.get("notes", {}).items()]
+    dq += q.get("assumptions", [])
     dq += mapping_lines(q) if q else []
     dq += [f"Check not possible. {m}" for m in result["not_possible"]]
+    dq += [f"Most useful column to add next: {result['next_column']}."] if result.get("next_column") else []
     grey = [f"{n}: {f['message']}" for n, s in {**result["steps"], **result["reviewers"]}.items()
             for f in s["findings"] if f["verdict"] == "GREY"]
     parts.append("<h2>Data quality</h2><div class='card'><ul>" + "".join(f"<li>{e(t)}</li>" for t in dq) + "</ul>"

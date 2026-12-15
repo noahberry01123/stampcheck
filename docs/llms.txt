@@ -11,3 +11,4 @@
 - [README](https://github.com/noahberry01123/stampcheck#readme): every check, data field, mapping option and command
 - [Quick start](https://stampcheck.io/start/)
 - [Hands-on tutorial](https://stampcheck.io/tutorial/)
+- [Minimum data](https://github.com/noahberry01123/stampcheck#minimum-data-a-decision-and-a-time): `stampcheck check` runs on a log with only `decision` and `decided_at` (rows are numbered, all rows count as one reviewer, only the speed check runs). What each extra column adds.

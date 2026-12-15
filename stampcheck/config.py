@@ -29,7 +29,7 @@ THRESHOLDS: dict[str, float] = {
     "logging_min_second_value": 5,
     "queue_max_per_day": 200,
 }
-KEYS = {"thresholds", "columns", "values", "timezone", "csv_delimiter",
+KEYS = {"thresholds", "columns", "values", "timezone", "csv_delimiter", "single_reviewer",
         "pseudonymize_salt"}  # no longer used; still accepted so configs from 0.1.5 and earlier load
 
 
@@ -40,7 +40,7 @@ class ConfigError(Exception):
 def load_config(path: str | None = None, auto: bool = True) -> dict:
     """Defaults merged with `path`, or with ./stampcheck.yaml if it exists and `auto` is set."""
     cfg: dict = {"thresholds": dict(THRESHOLDS), "columns": {}, "values": {}, "timezone": "UTC",
-                 "csv_delimiter": None, "path": None}
+                 "csv_delimiter": None, "single_reviewer": None, "path": None}
     if path is None:
         if not (auto and Path(CONFIG_FILE).is_file()):
             return cfg
@@ -70,7 +70,7 @@ def load_config(path: str | None = None, auto: bool = True) -> dict:
             if str(canon).strip().lower() not in allowed[f]:
                 raise ConfigError(f"{p}: {f} value {raw!r} maps to {canon!r}; must be one of {', '.join(allowed[f])}")
             cfg["values"][f][str(raw).strip().lower()] = str(canon).strip().lower()
-    for k in ("timezone", "csv_delimiter"):
+    for k in ("timezone", "csv_delimiter", "single_reviewer"):
         if data.get(k) not in (None, {}):
             cfg[k] = str(data[k])
     cfg["path"] = str(p)
@@ -179,9 +179,9 @@ thresholds:
 
 # Which column in your data holds each field. Columns with common names are found automatically, and
 # the check prints the mapping it used. Set a field to null if your data does not have it.
-# The minimum is who decided (reviewer), what they decided (decision), when (decided_at), and what the
-# system recommended (recommended). Without the recommendation, only the speed checks run.
-# opened_at is optional, but it makes the timings exact.
+# The minimum is what was decided (decision) and when (decided_at). Without case_id, rows are numbered.
+# Without reviewer, all rows count as one reviewer. Without recommended (what the system proposed),
+# only the speed checks run. opened_at is optional, but it makes the timings exact.
 columns:
   # case_id: ticket_id
   # recommended: ai_suggestion     # what the system proposed
@@ -206,6 +206,7 @@ values:
 
 timezone: UTC                  # applied to timestamps that have no offset
 csv_delimiter: null            # detected automatically; set ";" or "tab" to force it
+# single_reviewer: "me"        # no reviewer column and one person makes every decision: use this name
 """
 
 

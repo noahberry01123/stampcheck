@@ -107,7 +107,7 @@ footer a { margin-right: 16px; }
 <p>Then recommend one. <strong>Stop and ask the user which one to use. Don't go further until they answer.</strong></p>
 <p>StampCheck reads CSV and TSV files, JSON lines, SQLite and Postgres. Data in any other database (MySQL, BigQuery and so on) needs a CSV export from a read-only query, which the user runs or approves. If the data is in production, ask the user for a read-only connection or an export.</p>
 <h3>3. Map the fields and write a mapping file</h3>
-<p>StampCheck needs one row per reviewed case, with these fields:</p>
+<p>StampCheck needs one row per reviewed case, with these fields. The minimum is <code>decision</code> and <code>decided_at</code>: with only those, rows are numbered, all rows count as one reviewer, and only the speed check runs (AMBER at most). If one person makes every decision, pass <code>--single-reviewer NAME</code> or set <code>single_reviewer: NAME</code> in <code>stampcheck.yaml</code>. If several people decide and the data has no reviewer field, tell the user that the speed check mixes their decisions and understates each person's time.</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -119,8 +119,8 @@ footer a { margin-right: 16px; }
 <tbody>
 <tr>
 <td><code>case_id</code></td>
-<td>required</td>
-<td>ID of the case or approval request</td>
+<td>the duplicate check</td>
+<td>ID of the case or approval request. Without it, rows are numbered</td>
 </tr>
 <tr>
 <td><code>decision</code></td>
@@ -135,7 +135,7 @@ footer a { margin-right: 16px; }
 <tr>
 <td><code>reviewer</code></td>
 <td>per-reviewer verdicts, queue load, estimated timing</td>
-<td>Who decided</td>
+<td>Who decided. Without it, all rows count as one reviewer</td>
 </tr>
 <tr>
 <td><code>recommended</code></td>
@@ -214,11 +214,15 @@ timezone: Europe/Berlin   # applied to timestamps that have no UTC offset
 </tr>
 <tr>
 <td><code>opened_at</code>, <code>notified_at</code> and <code>reviewer</code></td>
-<td>Speed can't be measured, so only the agreement checks run</td>
+<td>Speed is estimated from the gaps between all decisions, as if one person made them all</td>
 </tr>
 <tr>
 <td><code>reviewer</code></td>
-<td>No per-reviewer verdicts and no queue-load check, only results per approval step</td>
+<td>All rows count as one reviewer, so there are no per-person verdicts, and queue load and timing gaps mix everyone's decisions</td>
+</tr>
+<tr>
+<td><code>case_id</code></td>
+<td>Rows are numbered. The duplicate check can't add up several rows for one case</td>
 </tr>
 <tr>
 <td><code>category</code></td>

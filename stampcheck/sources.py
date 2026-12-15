@@ -13,7 +13,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .config import DECISIONS, FIELDS, NAME, RECOMMENDATIONS
 
-REQUIRED = ("case_id", "decision", "decided_at")  # without recommended, only the speed checks run
+REQUIRED = ("decision", "decided_at")  # without case_id, rows are numbered; without recommended, only speed checks run
+DEFAULT_REVIEWER = "reviewer"  # the one reviewer assumed when the data has no reviewer column
 TIMES = ("opened_at", "decided_at", "notified_at")
 ALLOWED = {"recommended": RECOMMENDATIONS, "decision": DECISIONS}
 BAD = "\0unreadable"
@@ -59,18 +60,30 @@ def load(source: str, cfg: dict, query: str | None = None, table: str | None = N
     rows, skipped, notes = [], Counter(), Counter()
     unmapped: dict = defaultdict(Counter)
     used: dict = defaultdict(dict)
-    for r in raw:
-        rec, why = convert(r, columns, cfg["values"], tz, unmapped, used, notes)
+    single = cfg.get("single_reviewer")
+    one_reviewer = None if columns["reviewer"] else single or DEFAULT_REVIEWER
+    for i, r in enumerate(raw, 1):
+        rec, why = convert(r, columns, cfg["values"], tz, unmapped, used, notes, row=i)
         if why:
             skipped[why] += 1
         else:
+            rec["reviewer"] = rec["reviewer"] or one_reviewer
             rows.append(rec)
+    assumptions = [] if columns["case_id"] else ["No case_id column: using row numbers."]
+    if columns["reviewer"] and single:
+        assumptions.append("single_reviewer is ignored because the data has a reviewer column.")
+    elif not columns["reviewer"]:
+        assumptions.append("No reviewer column: all rows are treated as one reviewer"
+                           + (" (single_reviewer is set)." if single else
+                              ". If several people decide, add a reviewer column: the gaps between different "
+                              "people's decisions understate the time each one took."))
     label = re.sub(r"//[^@/]*@", "//***@", source) + (f" (table {table})" if table else "")
     quality = {"source": label, "rows_read": len(raw),
                "rows_used": len(rows), "skipped": dict(skipped), "columns": columns,
                "values": {f: dict(v) for f, v in used.items()},
                "unmapped": {f: dict(c.most_common()) for f, c in unmapped.items()},
-               "missing_columns": [f for f in FIELDS if not columns.get(f)], "notes": dict(notes)}
+               "missing_columns": [f for f in FIELDS if not columns.get(f)], "notes": dict(notes),
+               "assumptions": assumptions, "single_reviewer": bool(single and not columns["reviewer"])}
     if not rows:
         detail = "; ".join(f"{n} {why}" for why, n in skipped.items()) or "the source is empty"
         hint = f" Unmapped values: {quality['unmapped']}. Map them under values: in a config file." \
@@ -209,8 +222,10 @@ def resolve_columns(header: list, explicit: dict) -> dict:
     return cols
 
 
-def convert(r: dict, cols: dict, values: dict, tz, unmapped, used, notes) -> tuple[dict | None, str | None]:
-    """One raw row -> (canonical row, None) or (None, reason it was skipped)."""
+def convert(r: dict, cols: dict, values: dict, tz, unmapped, used, notes,
+            row: int = 0) -> tuple[dict | None, str | None]:
+    """One raw row -> (canonical row, None) or (None, reason it was skipped). Without a case_id column,
+    the case ID is the row number."""
     if BAD in r:
         return None, "unreadable line"
 
@@ -218,7 +233,7 @@ def convert(r: dict, cols: dict, values: dict, tz, unmapped, used, notes) -> tup
         v = r.get(cols[f]) if cols[f] else None
         return None if v is None or str(v).strip() == "" else str(v).strip()
 
-    rec: dict = {"case_id": text("case_id")}
+    rec: dict = {"case_id": text("case_id") if cols["case_id"] else f"row-{row}"}
     if not rec["case_id"]:
         return None, "case_id missing"
     for f in ("recommended", "decision"):

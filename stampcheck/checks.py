@@ -334,7 +334,8 @@ def run_all(rows: list[dict], th: dict, quality: dict | None = None) -> dict:
     verdicts = [s["verdict"] for s in out_steps.values()] + [r["verdict"] for r in reviewers.values()]
     return {"tool": NAME, "version": VERSION, "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "period": {"from": min(r["decided_at"] for r in rows).isoformat(), "to": last.isoformat()},
-            "thresholds": th, "quality": quality or {}, "not_possible": not_possible(rows),
+            "thresholds": th, "quality": quality or {}, "not_possible": not_possible(rows, quality),
+            "next_column": next_column(rows, quality),
             "steps": out_steps, "reviewers": reviewers, "red": RED in verdicts}
 
 
@@ -357,18 +358,57 @@ def _rollup(revs: list[dict]) -> dict:
     return finding("reviewers", GREEN, f"None of the {n} reviewers match the rubber-stamp pattern.")
 
 
-def not_possible(rows: list[dict]) -> list[str]:
+# What each optional column adds, most useful first. The first one missing is suggested as the next to add.
+UNLOCKS = {
+    "recommended": "recommended (what the system proposed): adds the agreement check, the other half of the "
+                   "rubber-stamping test",
+    "reviewer": "reviewer (who decided): a verdict for each person, queue load, and timing gaps that don't mix "
+                "people's decisions",
+    "opened_at": "opened_at (when the reviewer opened the case): exact timings, which can also show that cases "
+                 "are being read",
+    "executed": "executed (how many times the approved action ran): the duplicate-execution check",
+    "category": "category (the approval step): a separate verdict for each step",
+}
+
+
+def not_possible(rows: list[dict], quality: dict | None = None) -> list[str]:
+    """One line per check or detail that can't run, naming the missing column and what adding it unlocks."""
+    q = quality or {}
+    no_reviewer = "reviewer" in q.get("missing_columns", []) or all(r["reviewer"] is None for r in rows)
+    no_rec = all(r["recommended"] is None for r in rows)
+    no_timing = not any(r["opened_at"] or r["notified_at"] or r["reviewer"] for r in rows)
     out = []
-    if all(r["opened_at"] is None for r in rows):
-        out.append("No opened_at column." + ESTIMATED if any(r["notified_at"] or r["reviewer"] for r in rows) else
+    if no_rec and no_timing:
+        out.append("No recommended column and no opened_at, notified_at or reviewer column: the rubber-stamping "
+                   "check can't run. Add recommended to check agreement, or reviewer to estimate speed.")
+    elif all(r["opened_at"] is None for r in rows):
+        out.append("No opened_at column." + ESTIMATED if not no_timing else
                    "No opened_at, notified_at, or reviewer column: speed can't be estimated, so only the agreement "
                    "checks run. Add opened_at logging for exact timings.")
-    if all(r["recommended"] is None for r in rows):
-        out.append("No recommended column: agreement with the system can't be checked, so only the speed checks run.")
-    if all(r["reviewer"] is None for r in rows):
-        out.append("No reviewer column: per-reviewer checks and queue load not possible.")
+    if no_rec and not no_timing:
+        out.append("No recommended column: agreement with the system can't be checked, so only the speed checks run. "
+                   "Add recommended to check agreement.")
+    if no_reviewer and not q.get("single_reviewer"):
+        out.append("No reviewer column: the per-reviewer verdict and queue load count everyone as one person. "
+                   "Add reviewer to get a verdict for each person.")
     if all(r["executed"] is None for r in rows):
-        out.append("No executed column: duplicate-execution check not possible.")
+        out.append("No executed column: duplicate-execution check not possible. "
+                   "Add executed to catch one approval used for more than one action.")
     if all(r["category"] == "default" for r in rows):
-        out.append("No category column: all rows are treated as one approval step.")
+        out.append("No category column: all rows are treated as one approval step. "
+                   "Add category to get a verdict for each step.")
     return out
+
+
+def next_column(rows: list[dict], quality: dict | None = None) -> str | None:
+    """The one missing column that would add the most, or None when nothing useful is missing."""
+    q = quality or {}
+    missing = {
+        "recommended": all(r["recommended"] is None for r in rows),
+        "reviewer": ("reviewer" in q.get("missing_columns", []) or all(r["reviewer"] is None for r in rows))
+                    and not q.get("single_reviewer"),
+        "opened_at": all(r["opened_at"] is None for r in rows),
+        "executed": all(r["executed"] is None for r in rows),
+        "category": all(r["category"] == "default" for r in rows),
+    }
+    return next((UNLOCKS[c] for c, m in missing.items() if m), None)

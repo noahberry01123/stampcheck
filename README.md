@@ -169,19 +169,47 @@ Need to filter rows or join tables? Use `--query` with your own read-only SQL in
 stampcheck check --source app.db --query "SELECT * FROM approvals WHERE decided_at >= '2026-09-01'"
 ```
 
-The check needs one row per reviewed case. The minimum is who decided, what they decided, when, and what the system recommended. Without the recommendation, only the speed checks run. Which checks can run depends on your data, and the output lists any that couldn't.
+The check needs one row per reviewed case. The minimum is two columns: what was decided (`decision`) and when (`decided_at`); see [Minimum data](#minimum-data-a-decision-and-a-time). Each extra column adds checks. The output lists the checks that couldn't run, what each missing column would add, and the one column that would add the most.
 
 | Field | Needed | Meaning |
 |---|---|---|
-| `case_id` | yes | ID of the case or approval request |
+| `case_id` | for the duplicate check | ID of the case or approval request. Without it, rows are numbered |
 | `decision` | yes | What happened: `approve`, `reject`, `escalate`, `timeout_approve`, `timeout_reject` |
 | `decided_at` | yes | When the decision was made (for timeouts: when the deadline passed) |
-| `reviewer` | for per-reviewer checks and gap-based timing | Who decided |
+| `reviewer` | for per-reviewer checks and gap-based timing | Who decided. Without it, all rows count as one reviewer |
 | `recommended` | for the agreement checks | What the system proposed: `approve` or `reject` |
 | `opened_at` | no, but makes timings exact | When the reviewer opened the case |
 | `notified_at` | no | When the case entered the queue. Used as an upper-bound timing when `opened_at` is missing |
 | `category` | no | The approval step, e.g. refund size band. Each one gets its own verdict |
 | `executed` | for the duplicate check | How many times the approved action ran. Several rows per case are summed |
+
+### Minimum data: a decision and a time
+
+The shortest log that gives a result:
+
+```csv
+decision,decided_at
+approved,2026-12-01T09:00:12Z
+approved,2026-12-01T09:00:24Z
+rejected,2026-12-01T09:00:37Z
+```
+
+```bash
+stampcheck check --source log.csv --single-reviewer me
+```
+
+With only these two columns, rows are numbered and all of them count as one reviewer's decisions, timed by the gaps between them. That runs the speed check: with at least 30 decisions, fast ones give AMBER. Gaps are upper bounds, so they can show someone is fast but not that they read the cases, and speed alone is never RED. `--single-reviewer NAME` (or `single_reviewer: NAME` in `stampcheck.yaml`) says one person made every decision and names them. Without it, the output says the rows were treated as one reviewer. If several people decide, add a `reviewer` column: the gaps between different people's decisions understate the time each one took.
+
+What each extra column adds:
+
+| Add | You get |
+|---|---|
+| `recommended` | The agreement check, the other half of the rubber-stamping test. A RED needs it |
+| `reviewer` | A verdict for each person, the queue-load check, and gaps that don't mix people |
+| `opened_at` | Exact timings, which can also show that cases are being read |
+| `notified_at` | An upper-bound time for each case |
+| `category` | A separate verdict for each approval step |
+| `executed` (with `case_id`) | The duplicate-execution check |
 
 Common column names are recognised automatically (`id`, `ticket_id`, `reviewed_by`, `first_viewed_at`, `closed_at`, `outcome`, and more). The check always prints the mapping it used. If your names differ, write a mapping file:
 

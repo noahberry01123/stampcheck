@@ -19,10 +19,12 @@ from .sources import InputError, load, pseudonymize
 
 def check(source: str, out: str = ".", config: str | None = None, query: str | None = None,
           alert_to: str | None = None, per_reviewer: bool = False, pseudonym: bool = False,
-          auto_config: bool = True, open_browser: bool = False, table: str | None = None) -> int:
+          auto_config: bool = True, open_browser: bool = False, table: str | None = None,
+          single_reviewer: str | None = None) -> int:
     try:
         url = alert.parse_target(alert_to) if alert_to else None
         cfg = load_config(config, auto=auto_config)
+        cfg["single_reviewer"] = single_reviewer or cfg["single_reviewer"]
         rows, quality = load(source, cfg, query, table)
     except (ConfigError, InputError, ValueError) as e:
         print(f"{NAME}: input error: {e}", file=sys.stderr)
@@ -92,6 +94,8 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--per-reviewer", action="store_true", help="name individual reviewers in alerts")
     c.add_argument("--pseudonymize", action="store_true",
                    help="replace reviewer IDs with reviewer-1, reviewer-2, ... in every output")
+    c.add_argument("--single-reviewer", metavar="NAME",
+                   help="no reviewer column and one person makes every decision: use this name for all rows")
 
     s = sub.add_parser("share", help="print a summary of the last check that is safe to post publicly")
     s.add_argument("result", nargs="?", default="result.json",
@@ -113,7 +117,7 @@ def main(argv: list[str] | None = None) -> int:
         return check(str(db), str(out), auto_config=False, open_browser=not args.no_open)
     if args.cmd == "check":
         return check(args.source, args.out, args.config, args.query, args.alert, args.per_reviewer, args.pseudonymize,
-                     table=args.table)
+                     table=args.table, single_reviewer=args.single_reviewer)
     if args.cmd == "share":
         path = Path(args.result)
         path = path / "result.json" if path.is_dir() else path
