@@ -61,7 +61,11 @@ def load(source: str, cfg: dict, query: str | None = None, table: str | None = N
     unmapped: dict = defaultdict(Counter)
     used: dict = defaultdict(dict)
     single = cfg.get("single_reviewer")
-    one_reviewer = None if columns["reviewer"] else single or DEFAULT_REVIEWER
+    # Without a reviewer column, one reviewer is assumed only when the user names them, or when there is no
+    # recommended column (then the worst case is a speed-only AMBER). With recommended, mixing several people's
+    # decisions could look fast enough for a false RED, so nothing is assumed, as before 0.1.7.
+    default = not columns["reviewer"] and not single and not columns["recommended"]
+    one_reviewer = None if columns["reviewer"] else single or (DEFAULT_REVIEWER if default else None)
     for i, r in enumerate(raw, 1):
         rec, why = convert(r, columns, cfg["values"], tz, unmapped, used, notes, row=i)
         if why:
@@ -72,18 +76,23 @@ def load(source: str, cfg: dict, query: str | None = None, table: str | None = N
     assumptions = [] if columns["case_id"] else ["No case_id column: using row numbers."]
     if columns["reviewer"] and single:
         assumptions.append("single_reviewer is ignored because the data has a reviewer column.")
+    elif single:
+        assumptions.append("No reviewer column: all rows are treated as one reviewer (single_reviewer is set).")
+    elif default:
+        assumptions.append("No reviewer column: all rows are treated as one reviewer. If several people decide, add a "
+                           "reviewer column: the gaps between different people's decisions understate the time each "
+                           "one took.")
     elif not columns["reviewer"]:
-        assumptions.append("No reviewer column: all rows are treated as one reviewer"
-                           + (" (single_reviewer is set)." if single else
-                              ". If several people decide, add a reviewer column: the gaps between different "
-                              "people's decisions understate the time each one took."))
+        assumptions.append("No reviewer column: add one, or pass --single-reviewer NAME if one person makes all the "
+                           "decisions.")
     label = re.sub(r"//[^@/]*@", "//***@", source) + (f" (table {table})" if table else "")
     quality = {"source": label, "rows_read": len(raw),
                "rows_used": len(rows), "skipped": dict(skipped), "columns": columns,
                "values": {f: dict(v) for f, v in used.items()},
                "unmapped": {f: dict(c.most_common()) for f, c in unmapped.items()},
                "missing_columns": [f for f in FIELDS if not columns.get(f)], "notes": dict(notes),
-               "assumptions": assumptions, "single_reviewer": bool(single and not columns["reviewer"])}
+               "assumptions": assumptions, "single_reviewer": bool(single and not columns["reviewer"]),
+               "reviewer_default": default}
     if not rows:
         detail = "; ".join(f"{n} {why}" for why, n in skipped.items()) or "the source is empty"
         hint = f" Unmapped values: {quality['unmapped']}. Map them under values: in a config file." \

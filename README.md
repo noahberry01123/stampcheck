@@ -176,7 +176,7 @@ The check needs one row per reviewed case. The minimum is two columns: what was 
 | `case_id` | for the duplicate check | ID of the case or approval request. Without it, rows are numbered |
 | `decision` | yes | What happened: `approve`, `reject`, `escalate`, `timeout_approve`, `timeout_reject` |
 | `decided_at` | yes | When the decision was made (for timeouts: when the deadline passed) |
-| `reviewer` | for per-reviewer checks and gap-based timing | Who decided. Without it, all rows count as one reviewer |
+| `reviewer` | for per-reviewer checks and gap-based timing | Who decided. Without it (and without `recommended`), all rows count as one reviewer |
 | `recommended` | for the agreement checks | What the system proposed: `approve` or `reject` |
 | `opened_at` | no, but makes timings exact | When the reviewer opened the case |
 | `notified_at` | no | When the case entered the queue. Used as an upper-bound timing when `opened_at` is missing |
@@ -198,7 +198,9 @@ rejected,2026-12-01T09:00:37Z
 stampcheck check --source log.csv --single-reviewer me
 ```
 
-With only these two columns, rows are numbered and all of them count as one reviewer's decisions, timed by the gaps between them. That runs the speed check: with at least 30 decisions, fast ones give AMBER. Gaps are upper bounds, so they can show someone is fast but not that they read the cases, and speed alone is never RED. `--single-reviewer NAME` (or `single_reviewer: NAME` in `stampcheck.yaml`) says one person made every decision and names them. Without it, the output says the rows were treated as one reviewer. If several people decide, add a `reviewer` column: the gaps between different people's decisions understate the time each one took.
+With only these two columns, rows are numbered and all of them count as one reviewer's decisions, timed by the gaps between them. That runs the speed check: with at least 30 decisions, fast ones give AMBER. Gaps are upper bounds, so they can show someone is fast but not that they read the cases, and speed alone is never RED. `--single-reviewer NAME` (or `single_reviewer: NAME` in `stampcheck.yaml`) says one person made every decision and names them. Without it, the output says the rows were treated as one reviewer, and the queue-overload and speed-drift checks are skipped, because several people deciding would look like one fast person. If several people decide, add a `reviewer` column: the gaps between different people's decisions understate the time each one took.
+
+With a `recommended` column but no `reviewer` column, StampCheck doesn't assume one reviewer, because mixed decisions could look like a fast rubber stamp. Speed isn't estimated, and the output asks you to add a reviewer column or pass `--single-reviewer NAME`.
 
 What each extra column adds:
 

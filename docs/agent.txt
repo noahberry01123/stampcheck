@@ -61,14 +61,14 @@ StampCheck reads CSV and TSV files, JSON lines, SQLite and Postgres. Data in any
 
 ### 3. Map the fields and write a mapping file
 
-StampCheck needs one row per reviewed case, with these fields. The minimum is `decision` and `decided_at`: with only those, rows are numbered, all rows count as one reviewer, and only the speed check runs (AMBER at most). If one person makes every decision, pass `--single-reviewer NAME` or set `single_reviewer: NAME` in `stampcheck.yaml`. If several people decide and the data has no reviewer field, tell the user that the speed check mixes their decisions and understates each person's time.
+StampCheck needs one row per reviewed case, with these fields. The minimum is `decision` and `decided_at`: with only those, rows are numbered, all rows count as one reviewer, and only the speed check runs (AMBER at most; queue overload and speed drift are skipped). If one person makes every decision, pass `--single-reviewer NAME` or set `single_reviewer: NAME` in `stampcheck.yaml`. If several people decide and the data has no reviewer field, tell the user that the speed check mixes their decisions and understates each person's time. With `recommended` but no reviewer field, no reviewer is assumed and speed isn't estimated.
 
 | StampCheck field | Needed for | Meaning |
 |---|---|---|
 | `case_id` | the duplicate check | ID of the case or approval request. Without it, rows are numbered |
 | `decision` | required | What the human did. Must end up as `approve`, `reject`, `escalate`, `timeout_approve` or `timeout_reject` |
 | `decided_at` | required | When the decision was made. For timeouts: when the deadline passed |
-| `reviewer` | per-reviewer verdicts, queue load, estimated timing | Who decided. Without it, all rows count as one reviewer |
+| `reviewer` | per-reviewer verdicts, queue load, estimated timing | Who decided. Without it (and without `recommended`), all rows count as one reviewer |
 | `recommended` | the agreement checks | What the system proposed. Must end up as `approve` or `reject` |
 | `opened_at` | exact timing | When the reviewer opened the case |
 | `notified_at` | estimated timing | When the case entered the reviewer's queue |
@@ -113,8 +113,8 @@ Getting it right:
 |---|---|
 | `recommended` | Agreement with the system can't be checked, so only the speed checks run. No reviewer can be RED for rubber-stamping, and fast reviewers get AMBER at most |
 | `opened_at` | Time per case is estimated from `notified_at` or from the gaps between a reviewer's decisions. An estimate is an upper bound: it can show that someone is fast, but never that they were careful |
-| `opened_at`, `notified_at` and `reviewer` | Speed is estimated from the gaps between all decisions, as if one person made them all |
-| `reviewer` | All rows count as one reviewer, so there are no per-person verdicts, and queue load and timing gaps mix everyone's decisions |
+| `opened_at`, `notified_at` and `reviewer` | Without `recommended`: speed is estimated from the gaps between all decisions, as if one person made them. With `recommended`: speed can't be measured, so only the agreement checks run, unless the user passes `--single-reviewer NAME` |
+| `reviewer` | No per-person verdicts. Without `recommended`, all rows count as one reviewer and queue overload and speed drift are skipped |
 | `case_id` | Rows are numbered. The duplicate check can't add up several rows for one case |
 | `category` | All rows are treated as one approval step |
 | `executed` | No duplicate-execution check |

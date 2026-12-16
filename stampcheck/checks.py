@@ -298,14 +298,16 @@ def run_all(rows: list[dict], th: dict, quality: dict | None = None) -> dict:
     last = max(r["decided_at"] for r in rows)
     end = datetime.combine(last.date() + timedelta(days=1), time.min, tzinfo=timezone.utc)
     annotate_gaps(rows, th)
+    # An assumed reviewer may be several people: their combined pace says nothing about queue load or speed drift.
+    assumed = bool((quality or {}).get("reviewer_default"))
     steps = group(rows, "category")
     step_logging = {s: logging_quality(rs, th) for s, rs in steps.items()}
     untrusted = {s for s, f in step_logging.items() if "recommended" in f["data"]["suspicious"]}
 
     reviewers = {}
     for name, rs in sorted(group([r for r in rows if r["reviewer"]], "reviewer").items()):
-        fs = [rubber_stamp(rs, th), drift(rs, th, end)]
-        queue = queue_load(rs, th)
+        fs = [rubber_stamp(rs, th)] + ([] if assumed else [drift(rs, th, end)])
+        queue = None if assumed else queue_load(rs, th)
         _attach_cause(fs, queue, "this reviewer")
         fs += [queue] if queue else []
         their_steps = sorted({r["category"] for r in rs})
@@ -317,8 +319,9 @@ def run_all(rows: list[dict], th: dict, quality: dict | None = None) -> dict:
 
     out_steps = {}
     for step, rs in sorted(steps.items()):
-        fs = [rubber_stamp(rs, th), drift(rs, th, end), timeouts(rs, th), duplicates(rs, th), step_logging[step]]
-        queue = queue_load(rs, th)
+        fs = ([rubber_stamp(rs, th)] + ([] if assumed else [drift(rs, th, end)])
+              + [timeouts(rs, th), duplicates(rs, th), step_logging[step]])
+        queue = None if assumed else queue_load(rs, th)
         _attach_cause(fs, queue, "each reviewer")
         fs += [queue] if queue else []
         if step in untrusted:
@@ -388,8 +391,14 @@ def not_possible(rows: list[dict], quality: dict | None = None) -> list[str]:
     if no_rec and not no_timing:
         out.append("No recommended column: agreement with the system can't be checked, so only the speed checks run. "
                    "Add recommended to check agreement.")
-    if no_reviewer and not q.get("single_reviewer"):
-        out.append("No reviewer column: the per-reviewer verdict and queue load count everyone as one person. "
+    if q.get("reviewer_default"):
+        out.append("No reviewer column: all rows count as one person, so there is no verdict for each person. "
+                   "Add reviewer to get one.")
+        out.append("Queue overload not checked: queue load needs a reviewer column or --single-reviewer.")
+        out.append("Speed drift not checked: with no reviewer column, more people deciding looks like faster "
+                   "decisions. Add a reviewer column or --single-reviewer.")
+    elif no_reviewer and not q.get("single_reviewer"):
+        out.append("No reviewer column: per-reviewer checks and queue load not possible. "
                    "Add reviewer to get a verdict for each person.")
     if all(r["executed"] is None for r in rows):
         out.append("No executed column: duplicate-execution check not possible. "
