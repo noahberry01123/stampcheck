@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.7
+## 0.1.7 (2026-12-19)
 
 Run on minimal data: a log with only a decision and a timestamp now gets a first result ([#11](https://github.com/noahberry01123/stampcheck/issues/11)).
 
