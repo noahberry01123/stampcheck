@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.8
+## 0.1.8 (2026-12-20)
 
 Per-category thresholds ([#4](https://github.com/noahberry01123/stampcheck/issues/4)) and approved-with-changes decisions ([#5](https://github.com/noahberry01123/stampcheck/issues/5)).
 
