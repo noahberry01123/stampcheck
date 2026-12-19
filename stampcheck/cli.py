@@ -32,7 +32,7 @@ def check(source: str, out: str = ".", config: str | None = None, query: str | N
     if pseudonym:
         pseudonymize(rows)
     quality["config"] = cfg["path"]
-    result = run_all(rows, cfg["thresholds"], quality)
+    result = run_all(rows, cfg["thresholds"], quality, cfg["categories"], cfg["edits_count_as_disagreement"])
 
     out_dir = Path(out)
     out_dir.mkdir(parents=True, exist_ok=True)

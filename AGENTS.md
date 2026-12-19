@@ -66,7 +66,7 @@ StampCheck needs one row per reviewed case, with these fields. The minimum is `d
 | StampCheck field | Needed for | Meaning |
 |---|---|---|
 | `case_id` | the duplicate check | ID of the case or approval request. Without it, rows are numbered |
-| `decision` | required | What the human did. Must end up as `approve`, `reject`, `escalate`, `timeout_approve` or `timeout_reject` |
+| `decision` | required | What the human did. Must end up as `approve`, `approve_edited`, `reject`, `escalate`, `timeout_approve` or `timeout_reject` |
 | `decided_at` | required | When the decision was made. For timeouts: when the deadline passed |
 | `reviewer` | per-reviewer verdicts, queue load, estimated timing | Who decided. Without it (and without `recommended`), all rows count as one reviewer |
 | `recommended` | the agreement checks | What the system proposed. Must end up as `approve` or `reject` |
@@ -99,10 +99,12 @@ timezone: Europe/Berlin   # applied to timestamps that have no UTC offset
 
 Getting it right:
 
-- **Values.** These are recognised without mapping, and case doesn't matter: approve, approved, accept, accepted, reject, rejected, deny, denied, decline, declined, escalate, escalated, timeout_approve, timeout_reject.
+- **Values.** These are recognised without mapping, and case doesn't matter: approve, approved, accept, accepted, reject, rejected, deny, denied, decline, declined, escalate, escalated, timeout_approve, timeout_reject, approve_edited.
     - Map every other value of the decision and recommendation columns. List them with `SELECT col, COUNT(*) FROM t GROUP BY col`.
     - StampCheck never guesses values: rows with an unmapped value are skipped and listed in the output.
 - **Defaults.** Look for a value that means "nobody reviewed it before the deadline, so the system decided". Map it to `timeout_approve` or `timeout_reject`; the silent-timeout check looks for these.
+- **Approved with changes.** Look for a value that means the reviewer approved after editing, such as `edited`, `modified` or `approved_with_changes`. Map it to `approve_edited`. It counts as disagreement with the recommendation unless the user sets `edits_count_as_disagreement: false`, and the edit rate is reported next to the disagreement rate.
+- **Thresholds per category.** If approval steps differ a lot in effort, for example one-click toggles and multi-step refunds, suggest per-category thresholds under `thresholds: categories:` (`seconds`, `disagreement`, `min_cases`). Ask the user for the values; don't invent them.
 - **Case IDs.** `case_id` is the ID the approved action ran for, such as a ticket or request reference, rather than an auto-increment row ID. Rows with the same `case_id` are added together by the duplicate check.
 - **Timestamps.** StampCheck reads ISO 8601 strings, database datetimes, and epoch seconds or milliseconds. If timestamps have no offset, set `timezone` to the zone the app writes them in; check the app's settings.
 - **Fields in several tables.** If the fields are spread over several tables, or rows are status changes rather than decisions, write a read-only `SELECT` and pass it with `--query` instead of `--table` (SQLite and Postgres). It can join, filter, and rename columns, for example `SELECT r.ref AS case_id, ...`.

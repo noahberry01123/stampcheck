@@ -1,6 +1,7 @@
 """The checks. Each returns a finding: a verdict (GREEN / AMBER / RED / GREY) and one plain sentence."""
 from __future__ import annotations
 
+import json
 import math
 from collections import Counter, defaultdict
 from collections.abc import Callable
@@ -62,13 +63,26 @@ def annotate_gaps(rows: list[dict], th: dict) -> None:
             cur["gap_s"] = gap if gap <= th["max_gap_seconds"] else None
 
 
+def compared(r: dict) -> str:
+    """The decision as compared with the recommendation. An edited approval disagrees (the reviewer changed
+    something), unless edits_count_as_disagreement is false: then run_all marks it to count as a plain approve."""
+    return "approve" if r["decision"] == "approve_edited" and r.get("edit_agrees") else r["decision"]
+
+
+def edit_stats(rows: list[dict]) -> dict:
+    """Edited approvals out of all approvals by a human, reported next to the disagreement rate."""
+    approvals = [r for r in rows if r["decision"] in ("approve", "approve_edited")]
+    edited = sum(r["decision"] == "approve_edited" for r in approvals)
+    return {"approvals": len(approvals), "edited": edited, "edit_rate": edited / len(approvals) if approvals else None}
+
+
 def stats(rows: list[dict], th: dict, source: str | None = None) -> dict:
     """Disagreement and time per case for the cases a human actually decided. The timing source is
     opened_at when there is enough of it, otherwise whichever upper-bound estimate is tighter."""
     decided = [r for r in rows if r["decision"] in DECIDED]
     n = len(decided)
     known = [r for r in decided if r["recommended"]]
-    k = sum(r["decision"] != r["recommended"] for r in known)
+    k = sum(compared(r) != r["recommended"] for r in known)
     times = {"opened_at": [(r["decided_at"] - r["opened_at"]).total_seconds() for r in decided if r["opened_at"]],
              "notified_at": [t for r in decided if r["notified_at"]
                              and (t := (r["decided_at"] - r["notified_at"]).total_seconds()) >= 0],
@@ -210,7 +224,7 @@ def duplicates(rows: list[dict], th: dict) -> dict:
     approved = set()
     for r in rows:
         runs[r["case_id"]] += r["executed"] or 0
-        if r["decision"] in ("approve", "timeout_approve"):
+        if r["decision"] in ("approve", "approve_edited", "timeout_approve"):
             approved.add(r["case_id"])
     dups = sorted(((c, n) for c, n in runs.items() if c in approved and n > 1), key=lambda x: (-x[1], x[0]))
     if not dups:
@@ -293,34 +307,65 @@ def _summary(findings: list[dict], verdict: str) -> str:
     return " ".join(f["message"] for f in findings if f["verdict"] == verdict)
 
 
-def run_all(rows: list[dict], th: dict, quality: dict | None = None) -> dict:
-    """Run every check per approval step and per reviewer. Returns a JSON-ready result."""
+def thresholds_for(th: dict, categories: dict, cats: set) -> tuple[dict, dict | None]:
+    """The thresholds for rows in these categories, and the overrides that differ from the defaults (None if
+    none do). Rows spanning categories with different thresholds use the defaults."""
+    merged = [{**th, **categories.get(c, {})} for c in cats]
+    if not merged or any(m != merged[0] for m in merged):
+        return th, None
+    diff = {k: v for k, v in merged[0].items() if v != th[k]}
+    return merged[0], diff or None
+
+
+def run_all(rows: list[dict], th: dict, quality: dict | None = None, categories: dict | None = None,
+            edits_disagree: bool = True) -> dict:
+    """Run every check per approval step and per reviewer. Returns a JSON-ready result. categories holds
+    per-category threshold overrides; edits_disagree says whether approve_edited counts as disagreement."""
+    categories = categories or {}
+    has_edits = any(r["decision"] == "approve_edited" for r in rows)
+    for r in rows:
+        if r["decision"] == "approve_edited":
+            r["edit_agrees"] = not edits_disagree
     last = max(r["decided_at"] for r in rows)
     end = datetime.combine(last.date() + timedelta(days=1), time.min, tzinfo=timezone.utc)
     annotate_gaps(rows, th)
     # An assumed reviewer may be several people: their combined pace says nothing about queue load or speed drift.
     assumed = bool((quality or {}).get("reviewer_default"))
     steps = group(rows, "category")
-    step_logging = {s: logging_quality(rs, th) for s, rs in steps.items()}
+    step_th = {s: thresholds_for(th, categories, {s}) for s in steps}
+    step_logging = {s: logging_quality(rs, step_th[s][0]) for s, rs in steps.items()}
     untrusted = {s for s, f in step_logging.items() if "recommended" in f["data"]["suspicious"]}
+    if unknown := sorted(set(categories) - set(steps)):
+        quality = quality if quality is not None else {}
+        quality.setdefault("assumptions", []).append(
+            f"Thresholds are set for {', '.join(map(repr, unknown))}, but the data has no such category. "
+            f"Categories in the data: {', '.join(map(repr, sorted(steps)))}.")
 
     reviewers = {}
     for name, rs in sorted(group([r for r in rows if r["reviewer"]], "reviewer").items()):
-        fs = [rubber_stamp(rs, th)] + ([] if assumed else [drift(rs, th, end)])
+        decided_in = {r["category"] for r in rs if r["decision"] in DECIDED} or {r["category"] for r in rs}
+        rth, overrides = thresholds_for(th, categories, decided_in)
+        fs = [rubber_stamp(rs, rth)] + ([] if assumed else [drift(rs, rth, end)])
         queue = None if assumed else queue_load(rs, th)
         _attach_cause(fs, queue, "this reviewer")
         fs += [queue] if queue else []
         their_steps = sorted({r["category"] for r in rs})
         if untrusted & set(their_steps):
             _cap(fs, "the system's recommendation barely varies in this step")
-        st = stats(rs, th)
+        st = stats(rs, rth)
+        st.update(edit_stats(rs) if has_edits else {})
         reviewers[name] = {"verdict": worst(fs), "steps": their_steps, "stats": st, "per_day": per_day(rs),
-                           "findings": fs, "weekly": weekly(rs, th, st["source"])}
+                           "findings": fs, "weekly": weekly(rs, rth, st["source"])}
+        if overrides:
+            reviewers[name]["thresholds"] = overrides
+        elif len({json.dumps(thresholds_for(th, categories, {c})[0], sort_keys=True) for c in decided_in}) > 1:
+            reviewers[name]["thresholds_note"] = "default thresholds: cases span categories with different thresholds"
 
     out_steps = {}
     for step, rs in sorted(steps.items()):
-        fs = ([rubber_stamp(rs, th)] + ([] if assumed else [drift(rs, th, end)])
-              + [timeouts(rs, th), duplicates(rs, th), step_logging[step]])
+        sth, overrides = step_th[step]
+        fs = ([rubber_stamp(rs, sth)] + ([] if assumed else [drift(rs, sth, end)])
+              + [timeouts(rs, sth), duplicates(rs, sth), step_logging[step]])
         queue = None if assumed else queue_load(rs, th)
         _attach_cause(fs, queue, "each reviewer")
         fs += [queue] if queue else []
@@ -330,16 +375,20 @@ def run_all(rows: list[dict], th: dict, quality: dict | None = None) -> dict:
         if len(names) > 1:  # with one reviewer the step-level findings already say it
             fs.insert(0, _rollup([reviewers[n] for n in names]))
         verdict = worst(fs)
-        st = stats(rs, th)
+        st = stats(rs, sth)
+        st.update(edit_stats(rs) if has_edits else {})
         out_steps[step] = {"verdict": verdict, "summary": _summary(fs, verdict), "stats": st,
-                           "reviewers": len(names), "findings": fs, "weekly": weekly(rs, th, st["source"])}
+                           "reviewers": len(names), "findings": fs, "weekly": weekly(rs, sth, st["source"])}
+        if overrides:
+            out_steps[step]["thresholds"] = overrides
 
     verdicts = [s["verdict"] for s in out_steps.values()] + [r["verdict"] for r in reviewers.values()]
     return {"tool": NAME, "version": VERSION, "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "period": {"from": min(r["decided_at"] for r in rows).isoformat(), "to": last.isoformat()},
             "thresholds": th, "quality": quality or {}, "not_possible": not_possible(rows, quality),
             "next_column": next_column(rows, quality),
-            "steps": out_steps, "reviewers": reviewers, "red": RED in verdicts}
+            "steps": out_steps, "reviewers": reviewers, "red": RED in verdicts,
+            **({"edits_count_as_disagreement": edits_disagree} if has_edits else {})}
 
 
 def _rollup(revs: list[dict]) -> dict:

@@ -94,7 +94,7 @@ stampcheck.record_review(
 
 It writes to `./stampcheck.db` (SQLite). Pass `path="reviews.jsonl"` for JSON lines, or set `STAMPCHECK_PATH`. Timestamps can be datetimes, ISO strings, or epoch seconds. It never raises: if something goes wrong it logs a warning on the `stampcheck` logger and your approval flow carries on.
 
-If nobody acted before a deadline and the system applied a default, log `decision="timeout_approve"` or `"timeout_reject"`.
+If nobody acted before a deadline and the system applied a default, log `decision="timeout_approve"` or `"timeout_reject"`. If the reviewer approved with changes, log `decision="approve_edited"` (see [Approved with changes](#approved-with-changes)).
 
 When the human decides inside one function call (a CLI, a notebook, an agent loop), the context manager records both timestamps for you:
 
@@ -174,7 +174,7 @@ The check needs one row per reviewed case. The minimum is two columns: what was 
 | Field | Needed | Meaning |
 |---|---|---|
 | `case_id` | for the duplicate check | ID of the case or approval request. Without it, rows are numbered |
-| `decision` | yes | What happened: `approve`, `reject`, `escalate`, `timeout_approve`, `timeout_reject` |
+| `decision` | yes | What happened: `approve`, `approve_edited` (approved with changes), `reject`, `escalate`, `timeout_approve`, `timeout_reject` |
 | `decided_at` | yes | When the decision was made (for timeouts: when the deadline passed) |
 | `reviewer` | for per-reviewer checks and gap-based timing | Who decided. Without it (and without `recommended`), all rows count as one reviewer |
 | `recommended` | for the agreement checks | What the system proposed: `approve` or `reject` |
@@ -285,6 +285,42 @@ The other numbers are choices, not statistics, and all of them can be changed wi
 
 - **`min_cases: 30`:** below this many decided cases there is no verdict at all (GREY). 30 is an arbitrary floor. The 95% tests above do the real work, so changing it makes little difference except for very small reviewers.
 - **5% and 30 s** define what you count as rubber-stamping. They are policy defaults; pick the values that fit your process.
+
+### Thresholds per category
+
+30 seconds is long for a one-click check and short for a multi-step action. In `stampcheck.yaml`, each approval step (`category`) can have its own time, disagreement and minimum-cases thresholds:
+
+```yaml
+thresholds:
+  default: {seconds: 30, disagreement: 0.05, min_cases: 30}   # optional: same as the flat keys
+  categories:
+    refund_over_500: {seconds: 120}
+    toggle_setting: {seconds: 5}
+```
+
+- `seconds`, `disagreement` and `min_cases` are short for `max_median_seconds`, `max_disagreement_upper` and `min_cases`. Only these three can be set per category.
+- A value a category doesn't set, and every category that isn't listed, uses the default.
+- The output, `report.html` and `result.json` show a category's thresholds whenever they differ from the default.
+- A reviewer whose cases are all in one category is judged with that category's thresholds. A reviewer working across categories with different thresholds is judged with the defaults, and the output says so.
+- A category name that isn't in the data is reported, so a typo doesn't go unnoticed.
+
+### Approved with changes
+
+An approval where the reviewer changed something, like editing a reply or lowering an amount, shows they engaged with the case. Log it as `approve_edited`, or map your own value to it:
+
+```yaml
+values:
+  decision:
+    edited: approve_edited
+    approved_with_changes: approve_edited
+```
+
+Only the exact value `approve_edited` is recognised without mapping; values are never guessed.
+
+- **It counts as disagreement by default.** The rubber-stamp test asks whether the reviewer just accepted what the system proposed. An edited approval is not that, so it counts against "agrees with almost everything". To count edits as plain approvals instead, set `edits_count_as_disagreement: false`. Do that if reviewers make small edits by routine, so edits say little about whether they read the case.
+- **The edit rate is reported** per category and per reviewer, next to the disagreement rate: edited approvals out of all approvals. A long run of approvals with no edits at all is worth a look, even when it isn't a verdict.
+- The duplicate check treats an edited approval like any other approval.
+- Data without `approve_edited` gives exactly the same results as before.
 
 ### Timing with and without opened_at
 

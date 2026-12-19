@@ -125,7 +125,7 @@ footer a { margin-right: 16px; }
 <tr>
 <td><code>decision</code></td>
 <td>required</td>
-<td>What the human did. Must end up as <code>approve</code>, <code>reject</code>, <code>escalate</code>, <code>timeout_approve</code> or <code>timeout_reject</code></td>
+<td>What the human did. Must end up as <code>approve</code>, <code>approve_edited</code>, <code>reject</code>, <code>escalate</code>, <code>timeout_approve</code> or <code>timeout_reject</code></td>
 </tr>
 <tr>
 <td><code>decided_at</code></td>
@@ -185,12 +185,14 @@ timezone: Europe/Berlin   # applied to timestamps that have no UTC offset
 </code></pre>
 <p>Getting it right:</p>
 <ul>
-<li><strong>Values.</strong> These are recognised without mapping, and case doesn't matter: approve, approved, accept, accepted, reject, rejected, deny, denied, decline, declined, escalate, escalated, timeout_approve, timeout_reject.<ul>
+<li><strong>Values.</strong> These are recognised without mapping, and case doesn't matter: approve, approved, accept, accepted, reject, rejected, deny, denied, decline, declined, escalate, escalated, timeout_approve, timeout_reject, approve_edited.<ul>
 <li>Map every other value of the decision and recommendation columns. List them with <code>SELECT col, COUNT(*) FROM t GROUP BY col</code>.</li>
 <li>StampCheck never guesses values: rows with an unmapped value are skipped and listed in the output.</li>
 </ul>
 </li>
 <li><strong>Defaults.</strong> Look for a value that means "nobody reviewed it before the deadline, so the system decided". Map it to <code>timeout_approve</code> or <code>timeout_reject</code>; the silent-timeout check looks for these.</li>
+<li><strong>Approved with changes.</strong> Look for a value that means the reviewer approved after editing, such as <code>edited</code>, <code>modified</code> or <code>approved_with_changes</code>. Map it to <code>approve_edited</code>. It counts as disagreement with the recommendation unless the user sets <code>edits_count_as_disagreement: false</code>, and the edit rate is reported next to the disagreement rate.</li>
+<li><strong>Thresholds per category.</strong> If approval steps differ a lot in effort, for example one-click toggles and multi-step refunds, suggest per-category thresholds under <code>thresholds: categories:</code> (<code>seconds</code>, <code>disagreement</code>, <code>min_cases</code>). Ask the user for the values; don't invent them.</li>
 <li><strong>Case IDs.</strong> <code>case_id</code> is the ID the approved action ran for, such as a ticket or request reference, rather than an auto-increment row ID. Rows with the same <code>case_id</code> are added together by the duplicate check.</li>
 <li><strong>Timestamps.</strong> StampCheck reads ISO 8601 strings, database datetimes, and epoch seconds or milliseconds. If timestamps have no offset, set <code>timezone</code> to the zone the app writes them in; check the app's settings.</li>
 <li><strong>Fields in several tables.</strong> If the fields are spread over several tables, or rows are status changes rather than decisions, write a read-only <code>SELECT</code> and pass it with <code>--query</code> instead of <code>--table</code> (SQLite and Postgres). It can join, filter, and rename columns, for example <code>SELECT r.ref AS case_id, ...</code>.</li>

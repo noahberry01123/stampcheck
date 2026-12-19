@@ -17,4 +17,10 @@ values:
   decision:
     AUTO_APPROVED_SLA: timeout_approve   # nobody reviewed it before the deadline, approved anyway
     AUTO_REJECTED_SLA: timeout_reject
+    Approved With Changes: approve_edited   # counts as disagreement; set edits_count_as_disagreement: false to change that
     # "Approved", "Rejected" and "ESCALATED" are recognised without mapping.
+
+# Thresholds per approval step. Uncomment to judge large refunds against 2 minutes instead of 30 seconds:
+# thresholds:
+#   categories:
+#     refund_over_500: {seconds: 120}

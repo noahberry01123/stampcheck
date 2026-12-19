@@ -38,6 +38,7 @@ SYNONYMS = {v: c for c, vs in {
     "reject": ["reject", "rejected", "deny", "denied", "decline", "declined"],
     "escalate": ["escalate", "escalated"],
     "timeout_approve": ["timeout_approve"], "timeout_reject": ["timeout_reject"],
+    "approve_edited": ["approve_edited"],  # edited, modified, ... are mapped under values:, never guessed
 }.items() for v in vs}
 
 
