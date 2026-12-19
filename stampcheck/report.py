@@ -193,7 +193,7 @@ def _log_x(s: float, x0: float, w: float, lo: float = 1, hi: float = 3600) -> fl
     return x0 + w * (math.log10(s) - math.log10(lo)) / (math.log10(hi) - math.log10(lo))
 
 
-def scatter(points: list[tuple[str, dict, str]], th: dict) -> str:
+def scatter(points: list[tuple[str, dict, str]], th: dict, zone: str = "rubber-stamp zone") -> str:
     """Time per case (log) vs disagreement %, one dot per reviewer, danger zone shaded."""
     W, H, L, R, T, B = 640, 340, 52, 20, 14, 42
     pw, ph = W - L - R, H - T - B
@@ -202,7 +202,7 @@ def scatter(points: list[tuple[str, dict, str]], th: dict) -> str:
     out = [f'<svg viewBox="0 0 {W} {H}" role="img" aria-label="Time per case against disagreement rate">']
     zx, zy = _log_x(th["max_median_seconds"], L, pw), y(th["max_disagreement_upper"])
     out.append(f'<rect x="{L}" y="{zy:.1f}" width="{zx - L:.1f}" height="{T + ph - zy:.1f}" fill="var(--zone)"/>')
-    out.append(f'<text x="{L + 6}" y="{zy - 6:.1f}">rubber-stamp zone</text>')
+    out.append(f'<text x="{L + 6}" y="{zy - 6:.1f}">{escape(zone)}</text>')
     for p in range(0, ymax + 1, 5 if ymax <= 30 else 10):
         out.append(f'<line x1="{L}" x2="{W - R}" y1="{y(p / 100):.1f}" y2="{y(p / 100):.1f}" stroke="var(--grid)"/>'
                    f'<text x="{L - 6}" y="{y(p / 100) + 4:.1f}" text-anchor="end">{p}%</text>')
@@ -295,18 +295,35 @@ def html(result: dict) -> str:
                      + ("<th>Edited</th>" if edits else "") + "<th>Why</th>"
                      f"</tr>{trs}</table></div>")
     plotted = lambda st: st["median_s"] is not None and st["rate"] is not None  # noqa: E731
+    own = lambda s: {**th, **s.get("thresholds", {})}  # noqa: E731  the thresholds this subject is judged against
     points = [(n, s["stats"], s["verdict"]) for n, s in subjects.items() if plotted(s["stats"])]
     left_out = [n for n, s in subjects.items() if not plotted(s["stats"])]
-    parts.append(f"<h2>Time per case vs disagreement</h2><div class='card'>"
-                 f"{scatter(points, th) if points else '<p>Not enough timing and recommendation data to plot.</p>'}"
-                 f"<p class='note'>One dot per {kind}. The shaded corner is where the rubber-stamp zone starts: "
-                 f"under {th['max_median_seconds']:g} s per case and almost never disagreeing (the exact tests use "
+    groups: dict[tuple, list] = {}
+    for n, s in subjects.items():
+        if plotted(s["stats"]):
+            groups.setdefault(tuple(sorted(own(s).items())), []).append((n, s["stats"], s["verdict"]))
+    if any(dict(k) != th for k in groups):  # some subjects have their own thresholds: one chart per set
+        charts = ""
+        for key, pts in sorted(groups.items(), key=lambda g: dict(g[0]) != th):  # the default set first
+            t = dict(key)
+            vals = f"{t['max_median_seconds']:g} s, {t['max_disagreement_upper'] * 100:g}%"
+            title = "Default thresholds" if t == th else "Own thresholds"
+            charts += (f"<p class='note'><b>{title} ({vals})</b>: {e(', '.join(n for n, _, _ in pts))}</p>"
+                       f"{scatter(pts, t, f'rubber-stamp zone ({vals})')}")
+        zone = ("One chart per set of thresholds, each shading its own rubber-stamp zone: under that time per case "
+                "and almost never disagreeing")
+    else:
+        charts = scatter(points, th) if points else "<p>Not enough timing and recommendation data to plot.</p>"
+        zone = (f"The shaded corner is where the rubber-stamp zone starts: under {th['max_median_seconds']:g} s per "
+                "case and almost never disagreeing")
+    parts.append(f"<h2>Time per case vs disagreement</h2><div class='card'>{charts}"
+                 f"<p class='note'>One dot per {kind}. {zone} (the exact tests use "
                  f"95% bounds, so they depend on the number of cases). Hollow dots use estimated timings, "
                  "which are upper bounds."
                  + (f" Not shown (no timing or recommendation): {e(', '.join(left_out))}." if left_out else "")
                  + "</p></div>")
-    trend = "".join(f"<div class='name'>{e(n)}</div><div>{sparkline(s['weekly'], 'median_s', th['max_median_seconds'], True)}"
-                    f"</div><div>{sparkline(s['weekly'], 'rate', th['max_disagreement_upper'], False)}</div>"
+    trend = "".join(f"<div class='name'>{e(n)}</div><div>{sparkline(s['weekly'], 'median_s', own(s)['max_median_seconds'], True)}"
+                    f"</div><div>{sparkline(s['weekly'], 'rate', own(s)['max_disagreement_upper'], False)}</div>"
                     for n, s in sorted(subjects.items()))
     parts.append(f"<h2>Weekly trend</h2><div class='card'><div class='trend'><div></div><div class='note'>Median time "
                  "per case (log scale; estimated where there is no opened_at)</div><div class='note'>Disagrees with the system</div>"

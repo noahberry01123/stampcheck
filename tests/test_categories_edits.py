@@ -149,3 +149,27 @@ def test_no_new_keys_or_lines_without_the_new_features(tmp_path, demo_rows, th, 
     out = capsys.readouterr().out
     assert "Thresholds here" not in out and "Edited" not in out
     assert "Queue overload not checked" in out and "Speed drift not checked" in out  # 0.1.7 minimal-data rules
+
+
+def test_chart_zone_matches_each_categorys_thresholds(th):
+    import re
+    from stampcheck.report import _log_x, html
+
+    def zones(result):
+        """(zone label, zone width) per chart in the time-vs-disagreement section."""
+        out = html(result)
+        widths = re.findall(r'<rect x="52" y="[\d.]+" width="([\d.]+)" height="[\d.]+" fill="var\(--zone\)"/>'
+                            r'<text [^>]*>([^<]*)</text>', out)
+        return [(label, float(w)) for w, label in widths]
+
+    width = lambda s: round(_log_x(s, 52, 640 - 52 - 20) - 52, 1)  # noqa: E731
+    data = rows("toggle_setting", "ann", seconds=8) + rows("refund_over_500", "bo", seconds=60)
+    plain = run_all([dict(r) for r in data], th)
+    assert zones(plain) == [("rubber-stamp zone", width(30))]  # no per-category config: one chart, as in 0.1.7
+
+    res = run_all([dict(r) for r in data], th, categories={"refund_over_500": {"max_median_seconds": 120},
+                                                            "toggle_setting": {"max_median_seconds": 5}})
+    assert sorted(zones(res)) == [("rubber-stamp zone (120 s, 5%)", width(120)),
+                                  ("rubber-stamp zone (5 s, 5%)", width(5))]
+    page = html(res)
+    assert "<b>Own thresholds (120 s, 5%)</b>: bo" in page and "<b>Own thresholds (5 s, 5%)</b>: ann" in page

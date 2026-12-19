@@ -4,7 +4,7 @@
 
 Per-category thresholds ([#4](https://github.com/noahberry01123/stampcheck/issues/4)) and approved-with-changes decisions ([#5](https://github.com/noahberry01123/stampcheck/issues/5)).
 
-- **Thresholds per category:** under `thresholds: categories:` in `stampcheck.yaml`, each approval step can have its own `seconds`, `disagreement` and `min_cases`. Unset values and unlisted categories use the default. A category's thresholds are shown in the output, `report.html` and `result.json` when they differ from the default. `thresholds: default:` takes the same short names.
+- **Thresholds per category:** under `thresholds: categories:` in `stampcheck.yaml`, each approval step can have its own `seconds`, `disagreement` and `min_cases`. Unset values and unlisted categories use the default. A category's thresholds are shown in the output, `report.html` and `result.json` when they differ from the default, and the "time per case vs disagreement" chart draws one chart per set of thresholds, each with its own rubber-stamp zone. `thresholds: default:` takes the same short names.
 - **Approved with changes:** a new decision value, `approve_edited`. Map your own values to it (e.g. `edited: approve_edited`). By default it counts as disagreement in the rubber-stamp test; set `edits_count_as_disagreement: false` to count it as a plain approval. The edit rate is shown per category and per reviewer, next to the disagreement rate.
 - The built-in YAML reader (used without PyYAML) now reads one-line mappings like `{seconds: 120}`.
 
